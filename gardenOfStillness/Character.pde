@@ -68,45 +68,141 @@ float screenToCamY(float y) {
 }
 
 // ================= 웹캠 미리보기 (조절판 showCamera) =================
-// 판정을 점검할 때만: 화면 오른쪽 위 작은 판에 얼굴 상자와 판정 영역 네 곳을 보여 준다
-// ※ 사람 모습(웹캠 영상)은 그리지 않는다 — 어두운 판 위에 판정 표시만
+// 점검 패널에서만 실제 거울 영상과 판정 영역을 표시한다. 정원 속 인물은 그리지 않는다.
 // 영역은 "기준과 달라진 비율"만큼 진하게 칠해진다 (넘으면 노랑)
+// Swing 점검 창: 정원 렌더링과 분리. UI 갱신은 EDT에서만 실행한다.
+volatile boolean previewClosing = false;
+javax.swing.JFrame cameraWindow;
+javax.swing.JLabel cameraLabel;
+PGraphics cameraPanel;
+int previewDrawMs = -1000;
+boolean cameraVisibility = false;
+java.util.concurrent.atomic.AtomicBoolean cameraUiPending = new java.util.concurrent.atomic.AtomicBoolean(false);
+
 void drawCameraPreview() {
-  if (!showCamera || !useCamera) return;
-  float pw = 192, ph = 144, px = W - pw - 8, py = 8;
-  float sx = pw / 640.0, sy = ph / 480.0;
-  noStroke();
-  fill(0, 160);
-  rect(px - 3, py - 3, pw + 6, ph + 6, 4);
-  fill(20, 30, 40);
-  rect(px, py, pw, ph);   // 웹캠 영상 대신 빈 판
-  if (personCount < 500) return;
-  float fw = faceW;
-  if (hasBase) {
-    previewZone(px, py, sx, sy, faceX - 2.0 * fw, faceY - 2.0 * fw, faceX - 0.75 * fw, faceY + 0.2 * fw, upL, POSE_UP);
-    previewZone(px, py, sx, sy, faceX + 0.75 * fw, faceY - 2.0 * fw, faceX + 2.0 * fw, faceY + 0.2 * fw, upR, POSE_UP);
-    previewZone(px, py, sx, sy, faceX - 4.0 * fw, faceY + 0.7 * fw, faceX - 2.0 * fw, faceY + 2.0 * fw, sideL, POSE_SIDE);
-    previewZone(px, py, sx, sy, faceX + 2.0 * fw, faceY + 0.7 * fw, faceX + 4.0 * fw, faceY + 2.0 * fw, sideR, POSE_SIDE);
-  }
-  noFill();
-  stroke(255, 80, 80);
-  strokeWeight(1);
-  rect(px + (faceX - fw / 2) * sx, py + (faceY - fw / 2) * sy, fw * sx, fw * sy);   // 얼굴
-  if (hasBase) {
-    stroke(120, 220, 255);
-    ellipse(px + baseFX * sx, py + baseFY * sy, 5, 5);                           // 기준 얼굴 자리
-  }
-  noStroke();
+  if (previewClosing || (!showCamera && !cameraVisibility)) return;
+  if (millis() - previewDrawMs < 100 || !cameraUiPending.compareAndSet(false, true)) return;
+  previewDrawMs = millis();
+  final boolean visible = showCamera;
+  final java.awt.image.BufferedImage snapshot;
+  if (visible) {
+    if (cameraPanel == null) cameraPanel = createGraphics(496, 510, JAVA2D);
+    cameraPanel.beginDraw();
+    cameraPanel.background(20, 25, 30);
+    renderCameraPanel(cameraPanel);
+    cameraPanel.endDraw();
+    // 다음 프레임이 덮어쓰기 전에 독립된 이미지로 복사한다.
+    cameraPanel.loadPixels();
+    snapshot = new java.awt.image.BufferedImage(496, 510, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+    snapshot.setRGB(0, 0, 496, 510, cameraPanel.pixels, 0, 496);
+  } else snapshot = null;
+  final boolean opening = visible && !cameraVisibility;
+  cameraVisibility = visible;
+  if (opening && cameraWindow == null && displayWidth >= width + 540) surface.setLocation(10, 30);
+  javax.swing.SwingUtilities.invokeLater(new Runnable() {
+    public void run() {
+      try {
+        if (previewClosing) return;
+        if (cameraWindow == null && visible) {
+          cameraWindow = new javax.swing.JFrame("웹캠 인식 점검 — 정원과 별도 창");
+          cameraLabel = new javax.swing.JLabel();
+          cameraWindow.setContentPane(cameraLabel);
+          cameraWindow.setDefaultCloseOperation(javax.swing.WindowConstants.HIDE_ON_CLOSE);
+          cameraWindow.addWindowListener(new java.awt.event.WindowAdapter() {
+            public void windowClosing(java.awt.event.WindowEvent e) { showCamera = false; }
+          });
+          cameraWindow.setLocation(min(displayWidth - 510, width + 30), 30);
+        }
+        if (cameraWindow != null) {
+          if (snapshot != null) cameraLabel.setIcon(new javax.swing.ImageIcon(snapshot));
+          if (opening) cameraWindow.pack();
+          if (cameraWindow.isVisible() != visible) cameraWindow.setVisible(visible);
+        }
+      } finally { cameraUiPending.set(false); }
+    }
+  });
 }
 
-void previewZone(float px, float py, float sx, float sy, float x0, float y0, float x1, float y1, float v, float limit) {
+void closeCameraPreview() {
+  previewClosing = true;
+  showCamera = false;
+  javax.swing.SwingUtilities.invokeLater(new Runnable() {
+    public void run() { if (cameraWindow != null) cameraWindow.dispose(); }
+  });
+}
+
+void renderCameraPanel(PGraphics pg) {
+  pg.pushStyle();
+  float pw = 480, ph = 360, px = 8, py = 28;
+  float sx = pw / 640.0, sy = ph / 480.0;
+  pg.noStroke();
+  pg.fill(0, 200);
+  pg.rect(px - 4, py - 20, pw + 8, ph + 132, 4);
+  pg.textFont(font, 11);
+  pg.textAlign(LEFT, BASELINE);
+  pg.fill(255);
+  boolean fresh = cameraFresh();
+  String status = !useCamera ? "카메라 연결 안 됨" : !fresh ? "영상 수신 대기 / 중단" : faceNow ? "얼굴 검출됨" : "얼굴 검출 안 됨";
+  pg.text("웹캠 점검 · " + status, px, py - 6);
+  pg.fill(20, 30, 40);
+  pg.rect(px, py, pw, ph);
+  if (useCamera && cameraLastFrameMs >= 0) pg.image(frame, px, py, pw, ph);
+  if (fresh) {
+    pg.noStroke();
+    pg.fill(255, 60, 60, 80);
+    for (int cx = 0; cx < COLS; cx++) {
+      for (int cy = 0; cy < ROWS; cy++) {
+        if (motion[cx][cy] > sensitivity) pg.rect(px + cx * CELL * sx, py + cy * CELL * sy, CELL * sx, CELL * sy);
+      }
+    }
+  }
+  pg.fill(255);
+  pg.textFont(font, 13);
+  pg.text("인식: " + pose + " / 적용: " + appliedPose, px, py + ph + 18);
+  pg.textFont(font, 12);
+  pg.text(interactionStatus(), px, py + ph + 38);
+  pg.text(regionWarning(), px, py + ph + 58);
+  pg.text("위 " + nf(upL,1,2) + "/" + nf(upR,1,2) + " · 옆 " + nf(sideL,1,2) + "/" + nf(sideR,1,2) + " · 왕복 " + waveTracker.reversals, px, py + ph + 78);
+  pg.text("손 칸 " + handCellsL + "/" + handCellsR + " · 아래 칸 " + lowerStrongCells + " · 흩날린 꽃 " + scatteredFlowers, px, py + ph + 98);
+  if (personCount < 500 || !fresh) { pg.popStyle(); return; }
+  float fw = faceW;
+  if (hasBase) {
+    previewZone(pg, px, py, sx, sy, regionFX - 2.0 * regionFW, regionFY - 2.0 * regionFW, regionFX - 0.75 * regionFW, regionFY + 0.2 * regionFW, upL, POSE_UP);
+    previewZone(pg, px, py, sx, sy, regionFX + 0.75 * regionFW, regionFY - 2.0 * regionFW, regionFX + 2.0 * regionFW, regionFY + 0.2 * regionFW, upR, POSE_UP);
+    previewZone(pg, px, py, sx, sy, regionFX - 4.0 * regionFW, regionFY + 0.7 * regionFW, regionFX - 2.0 * regionFW, regionFY + 2.0 * regionFW, sideL, POSE_SIDE);
+    previewZone(pg, px, py, sx, sy, regionFX + 2.0 * regionFW, regionFY + 0.7 * regionFW, regionFX + 4.0 * regionFW, regionFY + 2.0 * regionFW, sideR, POSE_SIDE);
+  }
+  pg.stroke(255, 160, 80, 150);
+  float sweepY = py + constrain(faceY + faceW*0.7, 0, 480)*sy;
+  pg.line(px, sweepY, px+pw, sweepY);
+  // 주황선 위의 초록 구간 = 현재 꽃잎 효과가 적용될 가로 범위.
+  if (sweepCandidate || scatterActive) {
+    pg.stroke(80,255,120); pg.strokeWeight(4);
+    for (int cx=0; cx<COLS; cx++) {
+      if (sweepHitsScreenX(cx*CELL+CELL/2)) pg.line(px+cx*CELL*sx,sweepY,px+(cx+1)*CELL*sx,sweepY);
+    }
+    pg.strokeWeight(1);
+  }
+  pg.noFill();
+  pg.stroke(faceNow ? color(80, 255, 120) : color(180));
+  pg.strokeWeight(1);
+  pg.rect(px + (faceX - fw / 2) * sx, py + (faceY - fw / 2) * sy, fw * sx, fw * sy);   // 얼굴
+  if (hasBase) {
+    pg.stroke(120, 220, 255);
+    pg.ellipse(px + baseFX * sx, py + baseFY * sy, 5, 5);                           // 기준 얼굴 자리
+  }
+  pg.noStroke();
+  pg.popStyle();
+}
+
+void previewZone(PGraphics pg, float px, float py, float sx, float sy, float x0, float y0, float x1, float y1, float v, float limit) {
   x0 = constrain(x0, 0, 640); x1 = constrain(x1, 0, 640);
   y0 = constrain(y0, 0, 480); y1 = constrain(y1, 0, 480);
   if (x1 <= x0 || y1 <= y0) return;
-  if (v > limit) fill(255, 220, 60, 150);
-  else fill(120, 220, 255, 40 + 150 * v / limit);
-  stroke(255, 120);
-  strokeWeight(0.5);
-  rect(px + x0 * sx, py + y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy);
-  noStroke();
+  if (v > limit) pg.fill(255, 220, 60, 80);
+  else pg.fill(120, 220, 255, 15 + 45 * v / limit);
+  pg.stroke(255, 120);
+  pg.strokeWeight(0.5);
+  pg.rect(px + x0 * sx, py + y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy);
+  pg.noStroke();
 }

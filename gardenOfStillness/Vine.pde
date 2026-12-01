@@ -16,7 +16,7 @@ Vine leftVine, rightVine;          // 지금 자라고 있는 왼쪽·오른쪽 
 
 void updateVines() {
   float heldSec = (millis() - poseStartMs) / 1000.0;
-  boolean armsOpen = personCount >= 500 && pose.equals("팔벌리기") && heldSec >= poseHold;
+  boolean armsOpen = inputReady() && pose.equals("팔벌리기") && appliedPose.equals("팔벌리기");
 
   if (armsOpen) {
     // 팔 끝 = 화면의 양손 (Character.pde가 그릴 때 저장한 손끝 위치)
@@ -52,7 +52,7 @@ class Vine {
   float z;
   float progress = 0;     // 다음 마디까지 쌓인 성장 (1이 되면 한 마디)
   boolean reached = false;
-  int idleFrames = 0;     // 자라지 않은 지 몇 프레임
+  float idleFrames = 0;     // 자라지 않은 지 몇 프레임
   float wilt = 0;         // 시든 정도 0~1
   boolean dead = false;
   float phase;            // 덩굴마다 다르게 구불거리게
@@ -68,7 +68,7 @@ class Vine {
   // 팔 끝(target)을 향해 자란다 — growthFactor가 0이면(움직임·밤) 자라지 않는다
   void grow(PVector target) {
     if (reached || wilt > 0) return;
-    float step = growSpeed * growthFactor() * 2.2;
+    float step = growSpeed * growthFactor() * 2.2 * demoGrowthScale() * frameStep;
     if (step <= 0) return;
     idleFrames = 0;
     progress += step;
@@ -93,8 +93,8 @@ class Vine {
   }
 
   void update() {
-    idleFrames++;
-    if (idleFrames > lifespanSec * 60) wilt += 0.004;   // 오래 안 자라면 약 4초에 걸쳐 시든다
+    idleFrames += frameStep;
+    if (idleFrames > lifespanSec * 60) wilt += 0.004 * frameStep;   // 오래 안 자라면 약 4초에 걸쳐 시든다
     if (wilt >= 1) dead = true;
   }
 

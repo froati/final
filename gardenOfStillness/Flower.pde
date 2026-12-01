@@ -42,11 +42,11 @@ class Flower {
 
   void update() {
     // 늙기: 언제나 는다. 햇빛이 강하면 빨리 늙는다 (보통 0.5 → 1씩, 두 손 1 → 1.5씩)
-    age += 0.5 + light;
+    age += (0.5 + light) * frameStep;
 
     if (stage < 3) {
       // 자라기: growSpeed × calm × light (growthFactor) — Scene.pde 참고
-      size = min(size + growSpeed * growthFactor(), MAX_SIZE);
+      size = min(size + growSpeed * growthFactor() * demoGrowthScale() * frameStep, MAX_SIZE);
       if (stage == 0 && size > MAX_SIZE * 0.35) stage = 1;
       if (stage == 1 && size > MAX_SIZE * 0.65) {
         stage = 2;
@@ -54,7 +54,7 @@ class Flower {
       }
       if (age > lifespan) stage = 3;   // 수명이 다하면 시들기 시작
     } else {
-      wilt += 0.004;                   // 약 4초에 걸쳐 시든다
+      wilt += 0.004 * frameStep;                   // 약 4초에 걸쳐 시든다
       if (wilt >= 1) dead = true;
     }
 

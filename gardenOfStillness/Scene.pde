@@ -5,7 +5,7 @@
 // ★ 성장 계수 growthFactor() = calm × light  (06-1 §4-4 "자라기": growSpeed × calm × light)
 //   가만히 서 있음(차렷, 햇빛 0.5)  ×1 — 멈춰 있는 동안 시간이 지나면 핀다
 //   두 손 들고 멈춤(햇빛 1)         ×2 — 빠르게
-//   왼손 들고 멈춤                  ×LEFT_HAND_BOOST — 햇빛은 그대로, 성장만 빠르게 (2026-11-25)
+//   왼손 들고 멈춤                  ×LEFT_HAND_BOOST — 보통 햇빛으로 복귀, 성장만 빠르게
 //   움직임                          ×0 — 고요함이 0 → 자라지 않는다 (게다가 흩날린다)
 //   웅크리고 멈춤(햇빛 0)           ×0 — 해가 져서 멈춘다 (반딧불이)
 //   아무도 없음                     ×0 — 자라지 않고 늙기만 한다 → 시들고 씨앗을 남긴다
@@ -30,6 +30,10 @@ float hintAlpha = 0;
 
 // ---- 2초 유지 판단 ----
 String heldPose = "없음";
+String appliedPose = "차렷";
+int recoverySeedMs = -10000;
+int scatteredFlowers = 0;
+int lastScatteredMs = -10000;
 
 // ---- 왼손 들기: 성장 가속 ----
 final float LEFT_HAND_BOOST = 3;   // 왼손을 poseHold초 들고 있으면 성장 ×3 (고요함 × 햇빛에 곱한다)
@@ -79,6 +83,7 @@ void sowMeadow() {
 
 // ★ 성장 계수 (위 설명 참고)
 float growthFactor() {
+  if (!inputReady() || light < 0.03) return 0;
   return calm * light * growBoost;
 }
 
@@ -88,50 +93,45 @@ float growthRelative() {
 }
 
 // ---------- 환경 값 갱신 ----------
+float activePoseHold() { return demoMode ? min(poseHold, 1.2) : poseHold; }
+float smoothRate(float k) { return 1 - pow(1-k, frameStep); }
+
 void updateEnvironment() {
-  // 고요함: 움직임이 작을수록 목표 1, 사람이 없으면 목표 0. 느리게 따라간다 (06-1 §4-5)
-  float calmTarget;
-  if (personCount < 500) {
-    calmTarget = 0;
-  } else {
-    calmTarget = constrain(map(totalMotion, 0, calmSensitivity, 1, 0), 0, 1);
+  float target = inputReady() ? InteractionRules.calmTarget(totalMotion, quietMotionLimit(), calmSensitivity*1.5) : 0;
+  calm = lerp(calm, target, smoothRate(demoMode ? 0.04 : 0.02));
+  if (!pose.equals(heldPose)) { heldPose = pose; poseStartMs = millis(); }
+  boolean settled = inputReady() && totalMotion <= quietMotionLimit() + calmSensitivity*0.35 && !waveCandidate && !waving;
+  if (!settled) poseStartMs = millis();
+  float heldSec = (millis()-poseStartMs)/1000.0;
+  if (settled && heldSec >= activePoseHold() && calm > 0.6) {
+    appliedPose = pose;
+    if (pose.equals("두손들기")) lightTarget = 1;
+    else if (pose.equals("웅크리기")) lightTarget = 0;
+    else lightTarget = 0.5;  // 왼손/팔벌리기도 밤에서 확실히 복귀
   }
-  calm = calm * 0.98 + calmTarget * 0.02;
-
-  // 햇빛: 같은 자세가 poseHold초 이어지고 고요함도 높을 때만 목표를 옮긴다
-  if (!pose.equals(heldPose)) {
-    heldPose = pose;
-    poseStartMs = millis();
-  }
-  float heldSec = (millis() - poseStartMs) / 1000.0;
-  if (heldSec >= poseHold && calm > 0.6) {
-    if (pose.equals("두손들기")) lightTarget = 1.0;
-    else if (pose.equals("차렷")) lightTarget = 0.5;
-    else if (pose.equals("웅크리기")) lightTarget = 0.0;
-    // 팔벌리기는 햇빛을 바꾸지 않는다 — 덩굴의 목표가 된다 (4주차 B4-3)
-  }
-  // 왼손 들기: 햇빛은 그대로 두고 성장 배율만 올린다 (손을 내리면 천천히 1로)
-  float boostTarget = (pose.equals("왼손들기") && heldSec >= poseHold) ? LEFT_HAND_BOOST : 1;
-  growBoost += (boostTarget - growBoost) * 0.03;
-  light = light * 0.995 + lightTarget * 0.005;
-
-  // 바람: 움직이면 바로 오르고, 멈추면 금방 잦아든다
-  float windNow = constrain(totalMotion / (calmSensitivity * 4), 0, 1);
-  wind = max(wind * 0.96, windNow);
-
-  // 산들바람: 몸을 기울인 쪽으로 천천히 (B4-5). 기울기만큼이라 움직이지 않아도 분다
-  breeze = breeze * 0.98 + lean * 0.5 * 0.02;
-
-  // 거름: 시간이 지나면 조금씩 줄어든다 (B4-1)
+  float boostTarget = appliedPose.equals("왼손들기") ? LEFT_HAND_BOOST : 1;
+  growBoost = lerp(growBoost, boostTarget, smoothRate(0.05));
+  light = lerp(light, lightTarget, smoothRate(demoMode ? 0.025 : 0.01));
+  float windNow = inputReady() ? constrain((totalMotion-quietMotionLimit())/(calmSensitivity*4), 0, 1) : 0;
+  wind = max(wind * pow(0.96, frameStep), windNow);
+  breeze = lerp(breeze, inputReady() ? lean*0.5 : 0, smoothRate(0.03));
   updateSoil();
 }
 
 // ---------- 매 프레임 규칙 ----------
 void updateGarden() {
+  // 다음 관객도 멈춤을 경험할 수 있도록 소량의 휴면 씨앗을 유지한다.
+  if (inputReady() && calm > 0.6 && light > 0.1 && flowers.size() < 12 && seeds.size() < 6 && millis()-recoverySeedMs > 4000) {
+    for (int k=0; k<6; k++) {
+      PVector p = randomMeadowPoint(20, -500);
+      seeds.add(new Seed(p.x, p.y, p.z, palette[int(random(palette.length))]));
+    }
+    recoverySeedMs = millis();
+  }
   // ※ 2026-11-11: "몸(실루엣 가장자리)에서 싹 트기"를 뺐다 — 꽃이 사람 몸에 붙어 보이고,
   //    사람이 움직이면 허공에 남았다. 꽃은 땅(씨앗)에서만 자란다 (06-1 §4-4 수정)
 
-  // ① 씨앗: 떨어지고, 내려앉고, 고요함이 높을 때 일정 확률로 싹튼다 (색은 부모 색 + 조금의 변화)
+  // ① 씨앗: 떨어지고, 내려앉고, 고요한 시간을 누적해 싹튼다 (색은 부모 색 + 조금의 변화)
   for (int i = seeds.size() - 1; i >= 0; i--) {
     Seed s = seeds.get(i);
     s.update();
@@ -143,24 +143,12 @@ void updateGarden() {
     }
   }
 
+  // 한 번의 큰 쓸기로 정원 전체가 사라지지 않도록 220ms당 최대 3송이만 흩날린다.
+  if (scatterPulse && inputReady()) scatterNearHand();
   // ② 꽃
   for (int i = flowers.size() - 1; i >= 0; i--) {
     Flower f = flowers.get(i);
     f.update();
-
-    // 흩날림: 꽃머리가 "웹캠 화면에서" 있는 칸의 움직임이 sensitivity를 넘으면 꽃잎이 된다
-    //         보는 시점이 움직여도 웹캠 기준으로 계산한다 (Meadow.pde의 webcamViewX·Y)
-    //         웹캠 속 얼굴을 화면의 몸 기준점에 겹쳐서 본다 (Character.pde screenToCam)
-    //         → 오른손을 휘두르면 화면 오른쪽(오른손 근처) 꽃이 흩날린다
-    float sx = screenToCamX(webcamViewX(f.headX(), f.z));
-    float sy = screenToCamY(webcamViewY(f.headY(), f.z));
-    int cx = constrain(int(sx / CELL), 0, COLS - 1);
-    int cy = constrain(int(sy / CELL), 0, ROWS - 1);
-    if (!waving && f.stage >= 1 && motion[cx][cy] > sensitivity) {
-      scatter(f);
-      flowers.remove(i);
-      continue;
-    }
 
     if (f.dead) {
       if (f.bloomed) dropSeeds(f);
@@ -211,6 +199,31 @@ color mutate(color c) {
   return color(r, g, b);
 }
 
+// 아래쪽 손은 화면 아래의 정원을 쓸어 준다. 웹캠 y와 원근 투영된 꽃머리 y는 같지 않다.
+// 실제 손이 지나간 가로 칸(최근 0.25초 + 양옆 한 칸 여유) 안에서만 고른다.
+// 해당 위치에 꽃이 없으면 다른 위치의 꽃으로 대체하지 않는다.
+boolean sweepHitsScreenX(float sx) {
+  for (int cx=0; cx<COLS; cx++) {
+    if (millis()-sweepColumnSeen[cx] <= 250 && abs(sx-(cx*CELL+CELL/2)) <= CELL*1.5) return true;
+  }
+  return false;
+}
+void scatterNearHand() {
+  float targetX = constrain(scatterX, 0, W);
+  for (int n=0; n<3; n++) {
+    Flower best = null; float bestDistance = Float.MAX_VALUE;
+    for (Flower f : flowers) {
+      if (f.stage < 1 || f.dead) continue;
+      float sx = webcamViewX(f.headX(), f.z), sy = webcamViewY(f.headY(), f.z);
+      if (sx < 0 || sx > W || sy < 0 || sy > H || !sweepHitsScreenX(sx)) continue;
+      float d = abs(sx-targetX);
+      if (d < bestDistance) { bestDistance = d; best = f; }
+    }
+    if (best == null) break;
+    scatter(best); flowers.remove(best); scatteredFlowers++; lastScatteredMs = millis();
+  }
+}
+
 // 조절판의 resetGarden 버튼
 void resetGarden() {
   flowers.clear();
@@ -219,6 +232,14 @@ void resetGarden() {
   sparkles.clear();
   butterflies.clear();
   vines.clear();
+  leftVine = null;
+  rightVine = null;
+  fireflies.clear();
+  calm = wind = breeze = 0; light = lightTarget = 0.5; growBoost = 1;
+  heldPose = "없음"; appliedPose = "차렷"; poseStartMs = millis();
+  bloomRung = false; bloomShownMs = -100000; stillZeroSinceMs = -1; hintAlpha = 0;
+  lastWavingMs = -100000; lastButterflyMs = -100000; recoverySeedMs = millis();
+  resetGestures(); lastScatterMs = -10000; scatteredFlowers = 0; lastScatteredMs = -10000;
   clearSoil();
   sowMeadow();     // 처음처럼 잔디 평원 + 땅속 씨앗
 }
@@ -393,16 +414,20 @@ void drawCalmGauge() {
 // 지금 정원이 얼마나 빨리 자라는지, 왜 그런지 — 환경 값으로만 판단한다 (자세 이름을 보지 않는다)
 void drawGrowthStatus() {
   float rel = growthRelative();
+  pushStyle(); textFont(font, 11); textAlign(CENTER, CENTER);
+  String status = interactionStatus();
+  noStroke(); fill(0, 170); rect(W/2-textWidth(status)/2-10, 411, textWidth(status)+20, 21, 8);
+  fill(255); text(status, W/2, 421); popStyle();
   String why;
   color col;
-  if (personCount < 500) {
-    why = "아무도 없음 — 늙기만 한다";
+  if (!inputReady()) {
+    why = "입력 대기";
     col = color(200, 200, 200);
   } else if (light < 0.15) {
     why = "밤 — 성장이 멈췄다";
     col = color(150, 160, 220);
   } else if (calm < 0.3) {
-    why = "움직임 — 자라지 않는다";
+    why = "움직임 — 성장 느려짐";
     col = color(230, 150, 130);
   } else if (growBoost > 1.5) {
     why = "왼손 — 빠르게 자란다";
@@ -414,7 +439,7 @@ void drawGrowthStatus() {
     why = "고요함 — 자라는 중";
     col = color(170, 240, 190);
   }
-  String label = "성장 ×" + nf(rel, 1, 1) + "   " + why;
+  String label = (demoMode ? "[시연 속도] " : "") + "성장 ×" + nf(rel, 1, 1) + "   " + why;
   textAlign(RIGHT, CENTER);
   float tw = textWidth(label);
   noStroke();
@@ -428,7 +453,7 @@ void drawGrowthStatus() {
 void drawDebug() {
   float heldSec = (millis() - poseStartMs) / 1000.0;
   String[] lines = {
-    "자세  " + pose + "  (" + nf(heldSec, 1, 1) + "초 유지)",
+    "인식 " + pose + " / 적용 " + appliedPose + " (" + nf(heldSec, 1, 1) + "초)",
     "totalMotion  " + nf(totalMotion, 1, 1) + "   personCount  " + personCount,
     "calm  " + nf(calm, 1, 2) + "   light  " + nf(light, 1, 2) + " → " + nf(lightTarget, 1, 2) + "   wind  " + nf(wind, 1, 2),
     "꽃 " + flowers.size() + "  씨앗 " + seeds.size() + "  꽃잎 " + petals.size() + "  반딧불이 " + fireflies.size()

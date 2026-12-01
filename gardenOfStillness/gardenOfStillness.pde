@@ -18,6 +18,8 @@
 
 final float GROUND_Y = 440;   // 땅 높이 — 몸이 서 있는 자리(z = 0)에서 화면 y 440
 PFont font;
+float frameStep = 1;
+int previousDrawMs = -1;
 
 // ---- 화면 크기 ----
 // 모든 계산은 웹캠과 같은 640×480 좌표(W·H)로 하고, 그릴 때만 VIEW_SCALE배로 키운다.
@@ -50,6 +52,9 @@ void setup() {
 }
 
 void draw() {
+  int nowMs = millis();
+  frameStep = previousDrawMs < 0 ? 1 : constrain((nowMs-previousDrawMs)*0.06, 0, 6);
+  previousDrawMs = nowMs;
   // ① 입력 (A) — 관객이 어디에, 얼마나 움직였고, 어떤 자세인가
   updateInput();
   updatePose();
@@ -87,14 +92,15 @@ void draw() {
   if (showDebug) drawDebug();
   drawCameraPreview(); // 조절판 showCamera: 웹캠 화면 작게 (판정 점검용)
   drawGui();
+  updateDiagnosticLog();
   hint(ENABLE_DEPTH_TEST);
 }
 
 // 웹캠 모드 안내: 얼굴이 안 보이면 / 기준을 잡는 중이면 (따로 누를 키는 없다)
 void drawCameraHint() {
-  if (!useCamera) return;
   String msg = null;
-  if (personCount < 500 && millis() - faceSeenMs > 5000) msg = "화면 앞에서 카메라를 바라봐 주세요";
+  if (!cameraFresh()) msg = "웹캠 연결과 영상 수신을 확인해 주세요";
+  else if (personCount < 500 && millis() - faceSeenMs > 5000) msg = "화면 앞에서 카메라를 바라봐 주세요";
   else if (personCount >= 500 && !hasBase) msg = "잠시 가만히 있어 주세요";
   if (msg != null) {
     textAlign(CENTER, CENTER);
@@ -109,6 +115,9 @@ void drawCameraHint() {
 
 // 창을 닫을 때 소리를 정리한다
 void exit() {
+  closeDiagnosticLog();
+  closeCameraPreview();
+  if (cam != null) { try { cam.stop(); } catch (Exception ignored) {} }
   stopSound();
   super.exit();
 }

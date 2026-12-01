@@ -12,12 +12,14 @@ final int MAX_BUTTERFLIES = 2;
 final int BUTTERFLY_STAY_MS = 6000;   // 손 흔들기를 멈춘 뒤 이만큼 지나면 떠난다
 
 int lastWavingMs = -100000;
+int lastButterflyMs = -100000;
 
 void updateButterflies() {
   if (waving) {
     lastWavingMs = millis();
     // 손을 흔들기 시작하면 나비가 그 자리에 나타난다 (둘째 나비는 3초 뒤)
-    if (butterflies.size() == 0 || (butterflies.size() < MAX_BUTTERFLIES && frameCount % 180 == 0)) {
+    if (butterflies.size() < MAX_BUTTERFLIES && (butterflies.isEmpty() || millis()-lastButterflyMs >= 3000)) {
+      lastButterflyMs = millis();
       butterflies.add(new Butterfly(camToScreenX(waveX), camToScreenY(waveY), 0));   // 웹캠 좌표 → 화면의 손 자리
     }
   }
@@ -29,11 +31,11 @@ void updateButterflies() {
 }
 
 // waveX·waveY에서 (웹캠 화면 기준으로) 가장 가까운 핀 꽃 — 없으면 null
-Flower nearestOpenFlower(float wx, float wy) {
+Flower nearestOpenFlower(float wx, float wy, Flower avoid) {
   Flower best = null;
   float bestD = 1e9;
   for (Flower f : flowers) {
-    if (f.stage != 2) continue;
+    if (f.stage != 2 || f == avoid) continue;
     // 꽃의 화면 위치를 웹캠 좌표로 (몸을 옮겨 그린 만큼 뺀다)
     float d = dist(wx, wy, screenToCamX(webcamViewX(f.headX(), f.z)), screenToCamY(webcamViewY(f.headY(), f.z)));
     if (d < bestD) {
@@ -54,6 +56,7 @@ class Butterfly {
   float t;                  // noise·날갯짓 위치 (나비마다 다르게)
   boolean carrying = false; // 꽃가루를 묻히고 있는가
   color pollen;             // 묻힌 꽃가루 색
+  int visitedMs = -10000;
   Flower lastVisited;       // 마지막에 앉았던 꽃
   boolean leaving = false;
   boolean gone = false;
@@ -85,7 +88,9 @@ class Butterfly {
       if (alpha <= 0 || y < -150) gone = true;
     } else {
       alpha = min(255, alpha + 10);
-      target = nearestOpenFlower(waveX, waveY);
+      if (lastVisited != null && flowers.contains(lastVisited) && lastVisited.stage == 2 && millis()-visitedMs < 700) target = lastVisited;
+      else target = nearestOpenFlower(waveX, waveY, lastVisited);
+      if (target == null) target = nearestOpenFlower(waveX, waveY, null);
       if (target != null) {
         tx = target.headX();
         ty = target.headY() - 5;   // 꽃 위에 살짝 떠서 앉는다
@@ -121,6 +126,7 @@ class Butterfly {
     pollen = f.petalColor;
     carrying = true;
     lastVisited = f;
+    visitedMs = millis();
   }
 
   void display() {

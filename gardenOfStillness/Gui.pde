@@ -15,8 +15,11 @@ float calmSensitivity = 150; // 전체 움직임이 이만큼이면 고요함 0 
 float growSpeed = 0.05;    // 꽃이 자라는 속도 (× calm × light) — 싹→꽃: 가만히 약 10초 · 두 손 약 5초 (60fps 기준)
 float lifespanSec = 40;    // 꽃의 평균 수명(초) — 보통 햇빛 기준. 두 손 들기면 짧아진다
 float poseHold = 2.0;      // 자세를 몇 초 유지해야 햇빛 목표가 바뀔지
-boolean showCamera = false; // 웹캠 화면을 오른쪽 위에 작게 (판정 점검용, 웹캠일 때만)
+volatile boolean showCamera = true;  // 실제 웹캠과 판정 영역을 별도 패널로 표시 (발표 때 끌 수 있음)
 boolean showDebug = true;   // 점검 정보 보기
+boolean demoMode = true;    // 5분 발표용: 성장·발아·환경 반응을 빠르게
+
+float demoGrowthScale() { return demoMode ? 2.0 : 1.0; }
 
 // 조절판에 올릴 슬라이더 — {변수 이름, 최솟값, 최댓값}
 String[] sliderNames = { "threshold", "sensitivity", "calmSensitivity", "growSpeed", "lifespanSec", "poseHold" };
@@ -33,17 +36,25 @@ void initGui() {
 
   // 반투명 바탕을 보이게 글자색을 밝게
   for (int k = 0; k < sliderNames.length; k++) {
+    // addSlider의 기본 범위(0~100)와 이벤트가 원래 변수를 바꾸기 전에 보관한다.
+    float initialValue = sliderValue(sliderNames[k]);
     cp5.addSlider(sliderNames[k])
+       .setBroadcast(false)
        .setPosition(GUI_X, GUI_Y + k * 16)
        .setSize(130, 12)
        .setRange(sliderRanges[k][0], sliderRanges[k][1])
-       .setValue(sliderValue(sliderNames[k]))
+       .setValue(initialValue)
        .setDecimalPrecision(sliderNames[k].equals("growSpeed") ? 3 : 2);   // 0.05가 0.04로 잘려 보이지 않게
+    cp5.getController(sliderNames[k]).setBroadcast(true);
+    cp5.getController(sliderNames[k]).setValue(initialValue);
   }
   int y = GUI_Y + sliderNames.length * 16 + 6;
-  cp5.addToggle("showCamera").setPosition(GUI_X, y).setSize(24, 12);
+  cp5.addToggle("showCamera").setPosition(GUI_X, y).setSize(24, 12).setValue(true);
   cp5.addToggle("showDebug").setPosition(GUI_X + 80, y).setSize(24, 12).setValue(showDebug);
   cp5.addButton("resetGarden").setPosition(GUI_X + 160, y).setSize(70, 14);
+  cp5.addToggle("demoMode").setPosition(GUI_X, y + 32).setSize(24, 12).setValue(true).setLabel("DEMO SPEED");
+  cp5.addToggle("testLogging").setPosition(GUI_X, y + 64).setSize(24, 12).setLabel("TEST LOG");
+  cp5.addButton("clearBase").setPosition(GUI_X + 110, y + 32).setSize(120, 14).setLabel("RECALIBRATE");
 }
 
 // 지금 변수 값
@@ -68,11 +79,14 @@ void drawGui() {
   controlP5.Controller t = cp5.getController("showDebug");
   if ((t.getValue() > 0.5) != showDebug) t.setValue(showDebug ? 1 : 0);
 
+  controlP5.Controller cameraToggle = cp5.getController("showCamera");
+  if ((cameraToggle.getValue() > 0.5) != showCamera) cameraToggle.setValue(showCamera ? 1 : 0);
+
   // 바탕 판 — 확대 없는 기본 카메라(창 픽셀 좌표)로 그린다
   camera();
   noStroke();
   fill(0, 120);
-  rect(GUI_X - 6, GUI_Y - 6, 250, sliderNames.length * 16 + 46, 4);
+  rect(GUI_X - 6, GUI_Y - 6, 250, sliderNames.length * 16 + 110, 4);
   cp5.draw();
 }
 

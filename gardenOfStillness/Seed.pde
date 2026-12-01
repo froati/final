@@ -1,6 +1,6 @@
 // =====================================================
 // Seed.pde — 씨앗 (담당 B) — 3D
-// 시든 꽃에서 떨어져 → 바람에 날리며 → 땅에 내려앉고 → 고요함이 높을 때 일정 확률로 싹튼다
+// 시든 꽃에서 떨어져 → 바람에 날리며 → 땅에 내려앉고 → 고요한 시간을 누적하여 싹튼다
 // 처음 평원에는 씨앗이 흩어져 있다 (06-1 §3-1 "앞사람이 남긴 씨앗"). 관객이 멈춰 있어야 싹튼다.
 // =====================================================
 
@@ -8,6 +8,8 @@ class Seed {
   float x, y, z;
   float vx, vy;          // 속도
   color c;               // 다음 꽃이 물려받을 색
+  float sproutProgress = 0;
+  float sproutNeed = random(180, 540);
   boolean landed = false;
 
   Seed(float x, float y, float z, color c) {
@@ -35,12 +37,13 @@ class Seed {
     }
   }
 
-  // 싹틀 차례인가: 내려앉았고, 고요함이 높을 때 일정 확률로 (06-1 §4-4)
-  //   가만히 서 있으면 씨앗 하나가 평균 약 7초 안에 싹튼다 (60fps 기준)
-  //   거름이 가득한 칸(1)이면 확률이 4배 → 약 2초 (B4-1)
+  // 고요함 1에서 보통 3~9초, 시연 모드 1~3초의 누적 대기. 거름은 최대 4배 가속.
   boolean readyToSprout() {
     float boost = 1 + 3 * soilAt(x, z);
-    return landed && calm > 0.5 && random(1) < 0.0025 * calm * boost;
+    if (landed && inputReady() && calm > 0.6 && light > 0.1) {
+      sproutProgress += frameStep * calm * boost * (demoMode ? 3 : 1);
+    }
+    return sproutProgress >= sproutNeed && landed && inputReady() && light > 0.1 && calm > 0.6;
   }
 
   boolean offScreen() {

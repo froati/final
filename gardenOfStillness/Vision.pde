@@ -16,6 +16,10 @@ import java.awt.Rectangle;
 final int CELL = 20;   // 칸 한 변 (픽셀)
 final int COLS = 32;   // 640 / 20
 final int ROWS = 24;   // 480 / 20
+// 최근 아래쪽 손 움직임의 가로 위치 (Pose가 갱신, Scene이 조회).
+int[] sweepColumnSeen = new int[COLS];
+float[] lowerColumnMotion = new float[COLS];
+
 final float MOTION_NOISE = 4;   // 칸 움직임이 이보다 작으면 카메라 잡음으로 보고 전체 합에서 뺀다
 
 // ---- 둘 사이 약속 값 (A가 채우고 B가 읽는다) — 이름·뜻을 바꾸려면 06-2 §2부터 고친다 ----
@@ -31,6 +35,12 @@ float lean = 0;                                       // 몸 기울기 (왼쪽 -
 
 // ---- 웹캠 ----
 Capture cam;
+boolean newCameraFrame = false;
+int cameraFrameCount = 0;
+boolean motionPrimed = false;
+float currentMeanBright = 0;
+String cameraError = "";
+int cameraLastFrameMs = -1;  // 점검 패널의 영상 수신 상태
 boolean useCamera = false;     // 웹캠을 열었는가
 PImage frame;                  // 거울처럼 뒤집은 이번 프레임 (640×480)
 float[] prevBright = new float[640 * 480];   // 전 프레임 밝기 (움직임 계산용)
@@ -58,6 +68,7 @@ void initInput() {
     println("useGLBufferSink를 끄지 못함 — 웹캠 영상이 검게 나올 수 있다: " + e);
   }
 
+  try {
   String[] cams = Capture.list();
   printArray(cams);            // 연결된 카메라 목록 (CH14)
   if (cams.length > 0) {
@@ -70,28 +81,46 @@ void initInput() {
     } catch (Exception e) {
       println("웹캠을 열 수 없다 — 정원만 돈다: " + e);
       useCamera = false;
+      cameraError = e.toString();
+      if (cam != null) { try { cam.stop(); } catch (Exception ignored) {} }
     }
   }
+  } catch (Exception e) { useCamera = false; cameraError = e.toString(); println(cameraError); }
 }
 
 // 가상 카메라(Virtual)는 건너뛰고 진짜 카메라를 고른다
 String pickCamera(String[] cams) {
   for (String c : cams) {
-    if (!c.contains("Virtual")) return c;
+    if (!c.toLowerCase().contains("virtual")) return c;
   }
   return cams[0];
 }
 
 // 매 프레임 — 손 흔들기·기울기·자세는 Pose.pde가 판정한다
 void updateInput() {
-  if (useCamera) updateCameraInput();
+  newCameraFrame = false;
+  if (useCamera) {
+    try { updateCameraInput(); }
+    catch (Exception e) { cameraError = e.toString(); println(cameraError); useCamera = false; }
+  }
+  if (!cameraFresh()) {
+    personCount = 0;
+    faceNow = false;
+    motionPrimed = false;
+    totalMotion = 0;
+    for (float[] column : motion) java.util.Arrays.fill(column, 0);
+  } else personCount = millis() - faceSeenMs < FACE_GRACE_MS ? 10000 : 0;
 }
+
+boolean cameraFresh() { return useCamera && cameraLastFrameMs >= 0 && millis() - cameraLastFrameMs < 1000; }
+boolean faceReliable() { return cameraFresh() && millis() - faceSeenMs < 450; }
 
 // ================= 웹캠 =================
 void updateCameraInput() {
   if (!cam.available()) return;      // 새 프레임이 없으면 지난 값 그대로
   cam.read();
   if (cam.width == 0) return;
+
 
   PImage src = cam;
   if (cam.width != 640 || cam.height != 480) {
@@ -106,6 +135,9 @@ void updateCameraInput() {
     }
   }
   frame.updatePixels();
+  cameraLastFrameMs = millis();
+  cameraFrameCount++;
+  newCameraFrame = true;
 
   findMotion();
   findFace();
@@ -118,27 +150,40 @@ float fastBright(int c) {
 
 // ① 칸별 움직임: 칸마다 전 프레임과의 밝기 차이 평균 (06-1 §4-2, 칸 안에서 2픽셀씩 건너뛴다)
 void findMotion() {
-  totalMotion = 0;
-  for (int cx = 0; cx < COLS; cx++) {
-    for (int cy = 0; cy < ROWS; cy++) {
-      float diffSum = 0;
-      for (int y = cy * CELL; y < cy * CELL + CELL; y += 2) {
-        for (int x = cx * CELL; x < cx * CELL + CELL; x += 2) {
-          int i = x + y * 640;
-          float b = fastBright(frame.pixels[i]);
-          diffSum += abs(b - prevBright[i]);
-          prevBright[i] = b;                       // 다음 프레임 비교용으로 저장
-        }
-      }
-      motion[cx][cy] = diffSum / 100;              // 칸 안 100개 픽셀의 평균
-      totalMotion += max(0, motion[cx][cy] - MOTION_NOISE);
+  // 화면 전체 밝기 변화의 중앙값을 빼서 자동 노출 변화를 손 움직임으로 덜 오인한다.
+  float[] shifts = new float[COLS * ROWS];
+  float meanSum = 0;
+  for (int cx = 0; cx < COLS; cx++) for (int cy = 0; cy < ROWS; cy++) {
+    float shift = 0;
+    for (int y = cy * CELL; y < (cy + 1) * CELL; y += 2) for (int x = cx * CELL; x < (cx + 1) * CELL; x += 2) {
+      int i = x + y * 640;
+      float b = fastBright(frame.pixels[i]);
+      meanSum += b;
+      shift += b - prevBright[i];
     }
+    shifts[cx * ROWS + cy] = shift / 100;
   }
+  currentMeanBright = meanSum / (COLS * ROWS * 100);
+  java.util.Arrays.sort(shifts);
+  float exposure = constrain(shifts[shifts.length / 2], -25, 25);
+  totalMotion = 0;
+  for (int cx = 0; cx < COLS; cx++) for (int cy = 0; cy < ROWS; cy++) {
+    float sum = 0;
+    for (int y = cy * CELL; y < (cy + 1) * CELL; y += 2) for (int x = cx * CELL; x < (cx + 1) * CELL; x += 2) {
+      int i = x + y * 640;
+      float b = fastBright(frame.pixels[i]);
+      if (motionPrimed) sum += abs(b - prevBright[i] - exposure);
+      prevBright[i] = b;
+    }
+    motion[cx][cy] = sum / 100;
+    totalMotion += max(0, motion[cx][cy] - MOTION_NOISE);
+  }
+  motionPrimed = true;
 }
 
 // ② 얼굴 찾기: 2프레임에 한 번, 작은 화면에서 가장 큰 얼굴 하나
 void findFace() {
-  if (frameCount % 2 == 0) {
+  if (cameraFrameCount % 2 == 1) {
     small.copy(frame, 0, 0, 640, 480, 0, 0, 320, 240);
     opencv.loadImage(small);
     Rectangle[] faces = opencv.detect();
