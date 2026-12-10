@@ -97,7 +97,7 @@ float activePoseHold() { return demoMode ? min(poseHold, 1.2) : poseHold; }
 float smoothRate(float k) { return 1 - pow(1-k, frameStep); }
 
 void updateEnvironment() {
-  float target = inputReady() ? InteractionRules.calmTarget(totalMotion, quietMotionLimit(), calmSensitivity*1.5) : 0;
+  float target = inputReady() ? calmTarget(totalMotion, quietMotionLimit(), calmSensitivity*1.5) : 0;
   calm = lerp(calm, target, smoothRate(demoMode ? 0.04 : 0.02));
   if (!pose.equals(heldPose)) { heldPose = pose; poseStartMs = millis(); }
   boolean settled = inputReady() && totalMotion <= quietMotionLimit() + calmSensitivity*0.35 && !waveCandidate && !waving;

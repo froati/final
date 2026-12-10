@@ -21,9 +21,9 @@ String waveBlockReason = "";
 String candPose = "없음", rawPose = "없음";
 boolean waveCandidate = false, scatterActive = false, scatterPulse = false;
 int lastScatterMs = -10000;
-InteractionRules.PoseLatch poseLatch = new InteractionRules.PoseLatch();
-InteractionRules.WaveTracker waveTracker = new InteractionRules.WaveTracker();
-InteractionRules.ScatterGate scatterGate = new InteractionRules.ScatterGate();
+PoseLatch poseLatch = new PoseLatch();
+WaveTracker waveTracker = new WaveTracker();
+ScatterGate scatterGate = new ScatterGate();
 
 boolean inputReady() { return hasBase && personCount >= 500 && faceReliable(); }
 float quietMotionLimit() { return max(poseNoiseFloor, calmSensitivity * 0.25); }
@@ -91,9 +91,8 @@ void updatePose() {
   float upLimit = pose.equals("두손들기") ? 0.12 : POSE_UP;
   float leftLimit = pose.equals("왼손들기") ? 0.12 : POSE_UP;
   float sideLimit = pose.equals("팔벌리기") ? 0.12 : POSE_SIDE;
-  float dropLimit = pose.equals("웅크리기") ? 0.22 : POSE_DROP;
-  if (dropRatio > dropLimit) rawPose = "웅크리기";
-  else if (min(upL, upR) > upLimit) rawPose = "두손들기";
+  // 앉은 시연에서는 상체를 낮춰도 웅크리기로 분류하지 않는다.
+  if (min(upL, upR) > upLimit) rawPose = "두손들기";
   else if (upL > leftLimit) rawPose = "왼손들기";
   else if (min(sideL, sideR) > sideLimit) rawPose = "팔벌리기";
   else rawPose = "차렷";
