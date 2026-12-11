@@ -6,7 +6,8 @@
 //   가만히 서 있음(차렷, 햇빛 0.5)  ×1 — 멈춰 있는 동안 시간이 지나면 핀다
 //   두 손 들고 멈춤(햇빛 1)         ×2 — 빠르게
 //   왼손 들고 멈춤                  ×LEFT_HAND_BOOST — 보통 햇빛으로 복귀, 성장만 빠르게
-//   오른손 들고 멈춤                폭풍 — 번개·비·돌풍, 꽃이 지고 흩날린다, 씨앗 싹틈 +RAIN_SEED_BOOST (Rain.pde, 2026-12-11)
+//   오른손 든 채 손목 꺾기          눈 — 꽃이 시들고 자라지 않는다 (Snow.pde, 2026-12-11)
+//   오른손 들고 멈춤                폭풍 — 번개·비·돌풍, 꽃이 전부 흩날린다, 씨앗 싹틈 +RAIN_SEED_BOOST (Rain.pde, 2026-12-11)
 //   걷다가 멈춤                     발밑에서 꽃 물결이 원을 그리며 퍼진다 (Spot.pde, 2026-12-11)
 //   움직임                          ×0 — 고요함이 0 → 자라지 않는다 (게다가 흩날린다)
 //   웅크리고 멈춤(햇빛 0)           ×0 — 해가 져서 멈춘다 (반딧불이)
@@ -43,7 +44,7 @@ float growBoost = 1;                 // 지금 배율 — 목표로 천천히 �
 int poseStartMs = 0;
 
 // ---- 정원에 사는 것들 ----
-final int MAX_FLOWERS = 300;
+final int MAX_FLOWERS = 500;   // 2026-12-11: 300 → 500 (500송이에서도 32fps 이상)
 final int MAX_SEEDS = 100;
 final int START_SEEDS = 70;      // 처음 평원에 있는 씨앗 수 — 06-1 §3-1 "앞사람이 남긴 씨앗" 자리
 ArrayList<Flower> flowers = new ArrayList<Flower>();
@@ -86,7 +87,7 @@ void sowMeadow() {
 // ★ 성장 계수 (위 설명 참고)
 float growthFactor() {
   if (!inputReady() || light < 0.03) return 0;
-  return calm * light * growBoost;
+  return calm * light * growBoost * (1 - snow);   // 눈: 추워서 자라지 않는다 (Snow.pde)
 }
 
 // 차렷으로 가만히 서 있을 때(calm 1 × light 0.5) 대비 몇 배인가 — 화면 표시용
@@ -128,7 +129,8 @@ void updateEnvironment() {
   wind = max(wind * pow(0.96, frameStep), windNow);
   breeze = lerp(breeze, inputReady() ? lean*0.5 : 0, smoothRate(0.03));
   updateSoil();
-  updateRain();   // 오른손 들기 → 비 (Rain.pde)
+  updateRain();   // 오른손 들기 → 폭풍 (Rain.pde)
+  updateSnow();   // 오른손 든 채 손목 꺾기 → 눈 (Snow.pde)
 }
 
 // ---------- 매 프레임 규칙 ----------
@@ -282,6 +284,9 @@ void drawSky() {
   // 비 (Rain.pde): 하늘이 잿빛으로 흐려진다
   top = overcast(top, color(62, 70, 84));
   horizon = overcast(horizon, color(118, 126, 136));
+  // 눈 (Snow.pde): 옅은 잿빛 겨울 하늘
+  top = wintry(top, color(168, 176, 190));
+  horizon = wintry(horizon, color(214, 219, 228));
   noStroke();
   beginShape(QUADS);                 // 꼭짓점 색이 다른 사각형 = 그러데이션
   fill(top);
@@ -303,7 +308,7 @@ void drawSky() {
   // 해: light가 클수록 높이 뜬다
   float sunY = map(light, 0, 1, skyHorizon + 30, 60);
   float sunX = 530 + shift * 0.03;
-  float sunA = 1 - rain * 0.9;            // 비가 오면 먹구름 뒤로 가려진다
+  float sunA = (1 - rain * 0.9) * (1 - snow * 0.7);   // 비가 오면 먹구름 뒤로, 눈이 오면 흐릿하게
   fill(255, 230, 150, 60 * sunA);
   ellipse(sunX, sunY, 110, 110);
   fill(255, 236, 170, 255 * sunA);
@@ -362,6 +367,8 @@ void drawClouds(float shift) {
   color under = lerpColor(color(40, 44, 66), color(222, 230, 240), day);
   body = overcast(body, color(92, 98, 110));     // 비: 먹구름
   under = overcast(under, color(64, 70, 82));
+  body = wintry(body, color(206, 210, 218));     // 눈: 희뿌연 구름
+  under = wintry(under, color(172, 177, 186));
   noStroke();
   for (int i = 0; i < CLOUD_COUNT; i++) {
     cloudX[i] += cloudSpeed[i] + windX() * 0.05;
@@ -454,8 +461,11 @@ void drawGrowthStatus() {
   } else if (calm < 0.3) {
     why = "움직임 — 성장 느려짐";
     col = color(230, 150, 130);
+  } else if (snow > 0.4) {
+    why = "눈 — 추위에 꽃이 시든다";
+    col = color(220, 232, 250);
   } else if (rain > 0.5) {
-    why = "폭풍 — 꽃이 지고 흩날린다 · 젖은 땅에서 씨앗이 싹튼다";
+    why = "폭풍 — 꽃이 모두 흩날린다 · 젖은 땅에서 씨앗이 싹튼다";
     col = color(170, 200, 235);
   } else if (rippleGlow > 0.3) {
     why = "멈춘 자리 — 꽃 물결이 퍼진다";

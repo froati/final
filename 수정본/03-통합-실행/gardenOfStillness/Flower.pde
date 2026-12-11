@@ -88,6 +88,17 @@ class Flower {
     float hx = headX();
     float hy = headY();
     color stemCol = lerpColor(color(80, 150, 70), color(130, 110, 70), wilt);
+    float tb = topViewAmount();   // 천장 뷰 정도 0~1 (Meadow.pde) — 위에서 볼 때 꽃 얼굴이 하늘을 보게
+
+    if (tb > 0.01 && stage >= 2) {
+      // 천장 뷰: 꽃 바로 아래 옅은 그림자 — 납작한 스티커처럼 보이지 않고 땅 위에 떠 있는 느낌
+      pushMatrix();
+      translate(x + size * 0.18, y - 0.5, z + size * 0.15);
+      rotateX(HALF_PI);
+      fill(20, 55, 15, 55 * tb);
+      ellipse(0, 0, size * 1.15, size * 1.0);
+      popMatrix();
+    }
 
     // 줄기 — 멀리 있으면 가늘게 (P3D 선 굵기에는 원근이 적용되지 않아서 직접 줄인다)
     stroke(stemCol);
@@ -99,6 +110,7 @@ class Flower {
       // 줄기 가운데 잎 하나
       pushMatrix();
       translate(lerp(x, hx, 0.5), lerp(y, hy, 0.5), z);
+      rotateX(HALF_PI * tb);   // 천장 뷰: 잎을 눕혀 위에서 보이게
       rotateZ(-0.5);
       fill(stemCol);
       ellipse(5, 0, 10, 4);
@@ -107,6 +119,8 @@ class Flower {
 
     pushMatrix();
     translate(hx, hy, z);
+    scale(1 + 0.35 * tb);      // 천장 뷰: 멀리서 내려다보니 조금 크게
+    if (stage < 2) rotateX(HALF_PI * tb);   // 싹 · 봉오리도 하늘을 보게
     if (stage == 0) {
       // 싹: 떡잎 두 장
       fill(stemCol);
@@ -124,7 +138,7 @@ class Flower {
       float r = size * 0.55 * (1 - wilt * 0.4);   // 꽃잎 길이 — 시들면 줄어든다
       float cup = (1 - openness) * 1.3;            // 0이면 활짝, 클수록 꽃잎이 일어선다
       rotateZ(wilt * 1.2);                         // 시들면 고개를 숙인다
-      rotateX(0.75);                               // 꽃 얼굴이 하늘·앞쪽을 보게 기울인다
+      rotateX(lerp(0.75, HALF_PI, tb));            // 꽃 얼굴이 하늘·앞쪽을 보게 기울인다 (천장 뷰면 똑바로 하늘)
       fill(currentColor());
       for (int k = 0; k < petalCount; k++) {
         pushMatrix();

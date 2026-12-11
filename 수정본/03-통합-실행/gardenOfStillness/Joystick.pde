@@ -112,6 +112,7 @@ void updatePlayer() {
 boolean keyW = false, keyA = false, keyS = false, keyD = false;
 
 void keyPressed() {
+  if (keyCode == 'H') toggleTopView();   // 천장 뷰 (Meadow.pde) — 조이스틱이 있어도 받는다
   if (joystickActive()) return;   // 조이스틱이 살아 있으면 키보드는 쓰지 않는다
   setWalkKey(keyCode, true);
   if (keyCode == 'Z') joyReturn = true;

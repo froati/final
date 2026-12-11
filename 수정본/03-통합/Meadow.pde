@@ -75,9 +75,55 @@ void updateWorldCamera() {
     eyeY = H / 2.0;
     eyeZ = EYE_Z + playerZ;
   }
+  // 천장 뷰(H 키): 약 1초에 걸쳐 정면 ↔ 위에서 내려다보기로 옮겨 간다
+  topBlend = lerp(topBlend, topView ? 1 : 0, smoothRate(0.05));
+  if (abs(topBlend - (topView ? 1 : 0)) < 0.002) topBlend = topView ? 1 : 0;
   setWorldCamera();
   // 아주 먼 땅 = 지평선. screenY는 실제 창 픽셀이라 배율로 나눠 640×480 좌표로 바꾼다
   skyHorizon = screenY(eyeX, GROUND_Y, eyeZ - 100000) / VIEW_SCALE;
+  if (topBlend > 0) skyHorizon = lerp(skyHorizon, -20, constrain(topBlend * 2, 0, 1));   // 위에서 보면 화면 전체가 땅
+}
+
+// ---------- 천장 뷰 (H 키, 2026-12-11) ----------
+// 정원 전체를 위에서 내려다본다. 판정(웹캠 좌표)은 그대로이고 그릴 때 시점만 바뀐다.
+// 정면 카메라와 천장 카메라 사이를 눈 위치 · 바라보는 곳 · 위쪽 방향 모두 보간한다 (CH8 camera)
+boolean topView = false;
+float topBlend = 0;                   // 0 = 정면, 1 = 천장
+final float TOP_HEIGHT = 1000;        // 땅에서 눈까지 높이
+final float TOP_CENTER_Z = -430;      // 내려다보는 곳 (정원 한가운데 깊이)
+
+void setTopCamera() {
+  float s = VIEW_SCALE;
+  float b = topBlend * topBlend * (3 - 2 * topBlend);   // 부드럽게 출발 · 도착 (smoothstep)
+  float cx = W / 2.0 + playerX;
+  // 정면: 기본 카메라(+ 걸어간 만큼)
+  float fEyeY = H / 2.0, fEyeZ = EYE_Z + playerZ, fLookY = H / 2.0, fLookZ = playerZ;
+  // 천장: 정원 한가운데 위에서 수직으로
+  float tEyeY = GROUND_Y - TOP_HEIGHT, tEyeZ = TOP_CENTER_Z + playerZ, tLookY = GROUND_Y, tLookZ = tEyeZ;
+  float a = b * HALF_PI;                // 위쪽 방향: 정면은 화면 아래(+y), 천장은 먼 쪽(-z)이 화면 위
+  camera(cx * s, lerp(fEyeY, tEyeY, b) * s, lerp(fEyeZ, tEyeZ, b) * s,
+         cx * s, lerp(fLookY, tLookY, b) * s, lerp(fLookZ, tLookZ, b) * s,
+         0, cos(a), -sin(a));
+  scale(s);
+}
+
+// 천장 뷰 정도 (부드럽게 0 → 1) — 꽃이 위에서 보기 좋게 고개를 드는 데 쓴다 (Flower.pde)
+float topViewAmount() {
+  return topBlend * topBlend * (3 - 2 * topBlend);
+}
+
+void toggleTopView() {
+  topView = !topView;
+  println(topView ? "천장 뷰" : "정면 뷰");
+}
+
+// 2D: 천장 뷰일 때 안내 한 줄
+void drawTopViewHint() {
+  if (topBlend < 0.5) return;
+  fill(255, 230 * constrain((topBlend - 0.5) * 2, 0, 1));
+  textAlign(RIGHT, BOTTOM);
+  text("천장 뷰 — H로 돌아가기", W - 12, H - 66);
+  textAlign(LEFT, BASELINE);
 }
 
 // 창이 VIEW_SCALE배로 커져도 같은 모습이 보이게, 카메라 위치를 배율만큼 키우고 세계도 같은 배율로 키운다
@@ -88,6 +134,8 @@ void setWorldCamera() {
            W / 2.0 * s, 290 * s, -200 * s,        // 바라보는 곳: 사람 조금 뒤 평원
            0, 1, 0);                              // 위쪽 방향 (프로세싱은 y가 아래로 커진다)
     scale(s);
+  } else if (topBlend > 0) {
+    setTopCamera();                       // 천장 뷰로 가는 중이거나 천장 뷰
   } else {
     screenCamera();                       // 기본 카메라: z = 0 평면이 화면·웹캠 좌표와 정확히 겹친다
     translate(-playerX, 0, -playerZ);     // 걸어간 만큼 세계를 반대로 옮긴다 (= 시점 이동)

@@ -28,7 +28,8 @@ String interactionStatus() {
   if (remaining > 0) return pose + " 확인 · " + nf(remaining,1,1) + "초 더 유지";
   if (appliedPose.equals("두손들기")) return "두 손 적용 — 햇빛 강화 · 성장 가속";
   if (appliedPose.equals("왼손들기")) return "왼손 적용 — 보통 햇빛 · 성장 3배 목표";
-  if (appliedPose.equals("오른손들기")) return pose.equals("오른손들기") ? "오른손 적용 — 폭풍 · 계속 들고 있으면 천둥" : "폭풍이 지나가는 중 — 손을 내리고 가만히 있으면 갠다";
+  if (appliedPose.equals("오른손들기")) return snowMode ? (pose.equals("오른손들기") ? "눈 — 꽃이 시든다 · 손을 내리면 그친다" : "눈이 내리는 중 — 손을 내리고 가만히 있으면 그친다")
+    : pose.equals("오른손들기") ? "오른손 적용 — 폭풍 · 계속 들면 천둥 · 손목을 꺾으면 눈" : "폭풍이 지나가는 중 — 손을 내리고 가만히 있으면 갠다";
   if (appliedPose.equals("웅크리기")) return "상체 낮추기 적용 — 밤으로 전환";
   if (appliedPose.equals("팔벌리기")) return "팔 벌리기 적용 — 양쪽 덩굴 성장";
   if (abs(lean) > 0.2) return lean < 0 ? "정면 유지 · 왼쪽으로 산들바람" : "정면 유지 · 오른쪽으로 산들바람";
@@ -51,12 +52,12 @@ void updateDiagnosticLog() {
       logFileName = "test-logs/" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS").format(new java.util.Date()) + ".csv";
       diagnosticLog = createWriter(sketchPath(logFileName));
       diagnosticLog.print("\uFEFF");
-      diagnosticLog.println("ms,cameraFrame,face,base,rawPose,pose,appliedPose,motion,calm,light,growth,upL,upR,sideL,sideR,drop,lean,handCells,bodyMotion,waveTurns,waving,lowerStrong,scatter,flowers,seeds,reason,handL,handR,upperMotion,lowerMotion,waveX,waveY,sweepX,sweepY,sweepTravel,scatteredFlowers,stillRatio,handZoneMoving,faceDetected,faceHeld");
+      diagnosticLog.println("ms,cameraFrame,face,base,rawPose,pose,appliedPose,motion,calm,light,growth,upL,upR,sideL,sideR,drop,lean,handCells,bodyMotion,waveTurns,waving,lowerStrong,scatter,flowers,seeds,reason,handL,handR,upperMotion,lowerMotion,waveX,waveY,sweepX,sweepY,sweepTravel,scatteredFlowers,stillRatio,handZoneMoving,faceDetected,faceHeld,flick,snowMode,snow");
     } catch (Exception e) { println("기록 시작 실패: " + e); testLogging = false; return; }
   }
   if (millis()-logSinceMs < 200) return;
   logSinceMs = millis();
-  diagnosticLog.println(millis()+","+cameraFrameCount+","+faceReliable()+","+hasBase+","+rawPose+","+pose+","+appliedPose+","+totalMotion+","+calm+","+light+","+growthRelative()+","+upL+","+upR+","+sideL+","+sideR+","+dropRatio+","+lean+","+movingCells+","+bodyMotion+","+waveTracker.reversals+","+waving+","+lowerStrongCells+","+scatterActive+","+flowers.size()+","+seeds.size()+","+interactionStatus()+","+handCellsL+","+handCellsR+","+upperHandMotion+","+lowerMotion+","+waveX+","+waveY+","+scatterX+","+scatterY+","+scatterGate.horizontalTravel()+","+scatteredFlowers+","+stillRatio+","+handZoneMovingCells()+","+faceNow+","+faceHeld);
+  diagnosticLog.println(millis()+","+cameraFrameCount+","+faceReliable()+","+hasBase+","+rawPose+","+pose+","+appliedPose+","+totalMotion+","+calm+","+light+","+growthRelative()+","+upL+","+upR+","+sideL+","+sideR+","+dropRatio+","+lean+","+movingCells+","+bodyMotion+","+waveTracker.reversals+","+waving+","+lowerStrongCells+","+scatterActive+","+flowers.size()+","+seeds.size()+","+interactionStatus()+","+handCellsL+","+handCellsR+","+upperHandMotion+","+lowerMotion+","+waveX+","+waveY+","+scatterX+","+scatterY+","+scatterGate.horizontalTravel()+","+scatteredFlowers+","+stillRatio+","+handZoneMovingCells()+","+faceNow+","+faceHeld+","+flickCount+","+snowMode+","+snow);
   diagnosticLog.flush();
 }
 

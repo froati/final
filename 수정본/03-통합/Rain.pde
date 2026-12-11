@@ -13,8 +13,9 @@
 //   번개   — 화면이 하얗게 번쩍이고, 먹구름에서 지평선까지 갈라지는 번개 줄기
 //            오른손을 계속 들고 있으면 STRIKE_MIN_MS~STRIKE_MAX_MS마다 번개·천둥이 다시 친다
 //   폭풍   — 돌풍(storm)이 windX()에 더해져 꽃·잔디·구름·빗줄기·꽃잎이 크게 기운다 (noise로 세기가 출렁인다)
-//            꽃이 초당 STORM_FLOWERS_PER_SEC송이씩 지거나(시듦 → 씨앗) 꽃잎으로 흩날린다(→ 거름)
-//            → 폭풍이 지나가면 씨앗·거름 덕에 다시 피어난다
+//            꽃이 모두 꽃잎으로 흩날린다(→ 거름): 초당 남은 꽃의 STORM_SHARE_PER_SEC만큼(최소 STORM_FLOWERS_PER_SEC송이)
+//            → 비가 다 오면 몇 초 만에 정원의 꽃이 전부 날아간다. 싹은 남는다
+//            → 폭풍이 지나가면 싹·씨앗·거름 덕에 다시 피어난다
 //
 // 햇빛(light)은 바꾸지 않는다: 밤(웅크리기)과 다른 "흐린 낮"이다. 꽃은 그대로 자란다.
 //
@@ -25,7 +26,8 @@ float rain = 0;                     // 비 세기 0~1
 final float RAIN_SEED_BOOST = 2;    // 비 1이면 씨앗 싹트는 속도 +2배 (거름과 더해진다)
 final int RAIN_DROPS = 420;         // 빗줄기 최대 개수 (rain에 비례해 그린다)
 final float STORM_WIND = 0.9;       // 폭풍 바람 최대 (windX에 더한다 — 움직일 때 바람 최대가 1)
-final float STORM_FLOWERS_PER_SEC = 8;  // 비 1일 때 초당 지거나 흩날리는 꽃 수
+final float STORM_FLOWERS_PER_SEC = 8;  // 비 1일 때 초당 흩날리는 꽃 수 (최소)
+final float STORM_SHARE_PER_SEC = 0.35; // 비 1일 때 초당 남은 꽃 중 흩날리는 비율 — 꽃이 많아도 몇 초 안에 다 날아간다
 final int STRIKE_MIN_MS = 2500, STRIKE_MAX_MS = 4500;   // 오른손을 계속 들고 있을 때 번개 간격
 float storm = 0;                    // 지금 폭풍 바람 (0 ~ STORM_WIND)
 float stormFall = 0;                // 지울 꽃 수 누적 (소수점 아래를 다음 프레임으로 넘긴다)
@@ -63,7 +65,7 @@ void resetDrop(int i, boolean anywhere) {
 
 // 환경 값 갱신 (Scene.updateEnvironment 끝에서 부른다)
 void updateRain() {
-  boolean on = appliedPose.equals("오른손들기");
+  boolean on = appliedPose.equals("오른손들기") && !snowMode;   // 손목을 꺾어 눈으로 바뀌면 비바람은 그친다 (Snow.pde)
   if (on && !rainWasOn) {
     strikeLightning();                      // 비가 시작되는 순간
     nextStrikeMs = millis() + int(random(STRIKE_MIN_MS, STRIKE_MAX_MS));
@@ -115,21 +117,21 @@ void updateRain() {
 // 절반은 그 자리에서 시든다(→ 꽃까지 피었던 꽃은 씨앗을 남긴다)
 void updateStormFlowers() {
   if (rain < 0.3 || flowers.isEmpty()) { stormFall = 0; return; }
-  stormFall += STORM_FLOWERS_PER_SEC * rain * frameStep / 60.0;
+  float perSec = max(STORM_FLOWERS_PER_SEC, flowers.size() * STORM_SHARE_PER_SEC);
+  stormFall += perSec * rain * frameStep / 60.0;
   while (stormFall >= 1) {
     stormFall -= 1;
     Flower pick = null;
     for (int tries = 0; tries < 12 && pick == null; tries++) {
       Flower f = flowers.get(int(random(flowers.size())));
-      if (f.stage >= 1 && f.stage < 3 && !f.dead) pick = f;
+      if (f.stage >= 1 && !f.dead) pick = f;          // 봉오리 · 꽃 · 시드는 꽃 (싹은 남긴다)
+    }
+    if (pick == null) {                                // 무작위로 못 찾으면 처음부터 훑는다 → 남김없이
+      for (Flower f : flowers) if (f.stage >= 1 && !f.dead) { pick = f; break; }
     }
     if (pick == null) return;
-    if (random(1) < 0.5) {
-      scatter(pick);                // 꽃잎이 바람에 날린다 (Petal은 windX를 따른다)
-      flowers.remove(pick);
-    } else {
-      pick.stage = 3;               // 고개를 숙이며 시든다 → 다 시들면 씨앗 (Scene.updateGarden)
-    }
+    scatter(pick);                  // 꽃잎이 바람에 날린다 (Petal은 windX를 따른다)
+    flowers.remove(pick);
   }
 }
 
@@ -164,7 +166,7 @@ void strikeLightning() {
 void updateRainSound() {
   rainVol = ease(rainVol, rain, 0.04);
   setVolume(rainSnd, rainVol * 0.9);
-  setVolume(birds, birdsVol * 0.8 * (1 - rain));
+  setVolume(birds, birdsVol * 0.8 * (1 - rain) * (1 - snow));
 }
 
 // 흐린 하늘 색: 맑은 하늘 색을 잿빛 쪽으로 (Scene.drawSky)

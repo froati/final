@@ -48,7 +48,8 @@ void setup() {
   initMeadow();  // B: 3D 잔디 평원
   initScene();   // B: 환경 값 · 정원 (평원에 땅속 씨앗 뿌리기)
   initSound();   // B: 소리 (Minim)
-  initRain();    // 오른손 들기 → 비 (Rain.pde) — 빗소리는 initSound 뒤에
+  initRain();    // 오른손 들기 → 폭풍 (Rain.pde) — 빗소리는 initSound 뒤에
+  initSnow();    // 오른손 든 채 손목 꺾기 → 눈 (Snow.pde)
   initGui();     // B: 조절판 (ControlP5)
   initJoystick(); // 조이스틱(아두이노) — 없으면 키보드 WASD
   initTitle();    // 제목 글자 — 멈추면 모인다 (Title.pde)
@@ -61,6 +62,7 @@ void draw() {
   // ① 입력 (A) — 관객이 어디에, 얼마나 움직였고, 어떤 자세인가
   updateInput();
   updatePose();
+  updateFlick();        // 오른손 든 채 손목 꺾기 감지 (Snow.pde)
   updateCharacter();    // 덩굴의 목표점(보이지 않는 양손) 옮기기
   updatePlayer();       // 조이스틱(없으면 WASD)으로 1인칭 시점 걷기 (Joystick.pde)
 
@@ -84,6 +86,7 @@ void draw() {
   screenCamera();
   drawNightShade();     // 2D: 어두워지면 전체를 덮는 막
   drawRain();           // 2D: 비 — 먹구름 막 · 빗줄기 · 물방울 (Rain.pde)
+  drawSnow();           // 2D: 눈 — 차가운 빛 · 쌓인 눈 · 눈송이 (Snow.pde)
   setWorldCamera();
   drawSparkles();       // 3D: 자라는 꽃의 반짝이
   drawFireflies();      // 3D: 반딧불이 (어두울수록 많다)
@@ -92,6 +95,7 @@ void draw() {
   screenCamera();
   hint(DISABLE_DEPTH_TEST);
   drawTitle();        // "멈춤의 정원" 제목 글자 (흩어짐 → 모임)
+  drawTopViewHint();  // 천장 뷰 안내 (H 키, Meadow.pde)
   drawCameraHint();  // 얼굴이 안 보일 때 · 기준 잡는 중 안내
   drawPoseNotice();   // "기준 자세 저장" 알림
   drawCalmGauge();    // 고요함 게이지

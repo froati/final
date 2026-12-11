@@ -43,10 +43,10 @@ class Seed {
   // 고요함 1에서 보통 3~9초, 시연 모드 1~3초의 누적 대기. 거름은 최대 4배 가속.
   boolean readyToSprout() {
     float boost = 1 + 3 * soilAt(x, z);
-    if (landed && inputReady() && calm > 0.6 && light > 0.1) {
+    if (landed && inputReady() && calm > 0.6 && light > 0.1 && snow < 0.4) {   // 눈(Snow.pde): 추워서 싹트지 않는다
       sproutProgress += frameStep * calm * boost * (demoMode ? 3 : 1);
     }
-    return sproutProgress >= sproutNeed && landed && inputReady() && light > 0.1 && calm > 0.6;
+    return sproutProgress >= sproutNeed && landed && inputReady() && light > 0.1 && calm > 0.6 && snow < 0.4;
   }
 
   boolean offScreen() {
