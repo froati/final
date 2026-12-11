@@ -1,7 +1,7 @@
 // =====================================================
 // Spot.pde — 멈추면 발밑에서 꽃 물결이 퍼진다 (WASD·조이스틱 걷기와 연결, 2026-12-11)
 //
-// 걷다가 멈추고 RIPPLE_DELAY_MS 동안 가만히 있으면, 눈앞 땅(SPOT_AHEAD 앞)을 가운데로
+// 걷다가 멈추고 RIPPLE_DELAY_MS 동안 가만히 있으면, 걸어온 방향 쪽 땅(발밑에서 RIPPLE_LEAD만큼)을 가운데로
 // 물에 돌을 던진 듯 꽃이 안쪽에서 바깥쪽으로 원을 그리며 차례로 피어난다 (약 1.5초).
 //   - 꽃이 하나 필 때마다 "똑"(addFlower), 물결이 끝나면 종소리 한 번
 //   - 퍼지는 물결의 앞머리를 땅 위 빛 고리로 보여 준다
@@ -13,16 +13,18 @@
 // 쓰는 기능: cos/sin 원형 배치 (CH7) · 중첩 반복문 (CH4) · 시간차 등장 (millis) · rotateX 땅에 눕힌 원 (CH8)
 // =====================================================
 
-final float SPOT_AHEAD = 120;          // 눈앞 몇만큼 앞의 땅이 가운데인가 (z 방향)
+final float SPOT_AHEAD = 60;           // 발밑 기준점: 화면 바로 앞 땅 (z 방향)
+final float RIPPLE_LEAD = 150;         // 기준점에서 걸어온 방향으로 이만큼 나간 곳이 물결 가운데 (2026-12-11: 천장 뷰에서 방향이 보이게)
 final int RIPPLE_DELAY_MS = 800;       // 멈추고 이만큼 지나면 물결 시작
 final int RIPPLE_RINGS = 4;            // 고리 수 (안쪽부터)
 final float RIPPLE_GAP = 38;           // 고리 사이 간격 (세계 좌표)
 final float RIPPLE_SPEED = 120;        // 물결이 퍼지는 빠르기 (초당 세계 좌표)
 final float RIPPLE_MIN_MOVE = 110;     // 지난 물결 자리에서 이만큼 옮겨 가야 다시 퍼진다
 
-float spotX = 320, spotZ = -SPOT_AHEAD;   // 지금 눈앞 땅 가운데
+float spotX = 320, spotZ = -SPOT_AHEAD;   // 지금 물결이 퍼질 땅 가운데
+float walkDirX = 0, walkDirZ = -1;        // 마지막으로 걸은 방향 (단위 벡터, 처음은 앞쪽)
 int stopSinceMs = -1;                     // 걷기를 멈춘 시각 (-1이면 걷는 중)
-float lastRippleX = 320, lastRippleZ = -SPOT_AHEAD;   // 처음 자리에서는 퍼지지 않는다 (걸어야 시작)
+float lastRippleX = 320, lastRippleZ = -SPOT_AHEAD - RIPPLE_LEAD;   // 처음 자리(앞쪽)에서는 퍼지지 않는다 (걸어야 시작)
 
 // 지금 퍼지는 물결
 boolean rippleOn = false;
@@ -37,8 +39,11 @@ boolean walkingNow() { return abs(walkVX) + abs(walkVZ) > 0.25; }
 
 // 매 프레임 (Scene.updateGarden 처음에 부른다)
 void updateSpot() {
-  spotX = W / 2.0 + playerX;
-  spotZ = playerZ - SPOT_AHEAD;
+  // 걷는 동안 방향을 기억한다 → 멈춘 뒤 그 방향 쪽 땅에 물결 (앞 · 옆 · 뒤 · 대각선)
+  float sp = sqrt(walkVX * walkVX + walkVZ * walkVZ);
+  if (sp > 0.25) { walkDirX = walkVX / sp; walkDirZ = walkVZ / sp; }
+  spotX = W / 2.0 + playerX + walkDirX * RIPPLE_LEAD;
+  spotZ = playerZ - SPOT_AHEAD + walkDirZ * RIPPLE_LEAD;
 
   if (walkingNow()) {
     stopSinceMs = -1;

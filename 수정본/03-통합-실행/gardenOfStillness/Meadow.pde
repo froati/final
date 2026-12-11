@@ -90,7 +90,7 @@ void updateWorldCamera() {
 boolean topView = false;
 float topBlend = 0;                   // 0 = 정면, 1 = 천장
 final float TOP_HEIGHT = 1000;        // 땅에서 눈까지 높이
-final float TOP_CENTER_Z = -430;      // 내려다보는 곳 (정원 한가운데 깊이)
+final float TOP_CENTER_Z = -280;      // 내려다보는 곳 (발밑과 정원 사이 — 발밑 물결이 화면 아래에 걸리지 않게)
 
 void setTopCamera() {
   float s = VIEW_SCALE;
@@ -100,10 +100,13 @@ void setTopCamera() {
   float fEyeY = H / 2.0, fEyeZ = EYE_Z + playerZ, fLookY = H / 2.0, fLookZ = playerZ;
   // 천장: 정원 한가운데 위에서 수직으로
   float tEyeY = GROUND_Y - TOP_HEIGHT, tEyeZ = TOP_CENTER_Z + playerZ, tLookY = GROUND_Y, tLookZ = tEyeZ;
-  float a = b * HALF_PI;                // 위쪽 방향: 정면은 화면 아래(+y), 천장은 먼 쪽(-z)이 화면 위
+  // camera()의 마지막 세 값은 "화면 아래쪽"이 될 세계 방향이다 (프로세싱은 y가 아래로 커진다).
+  // 정면: +y(땅 쪽)가 화면 아래 → 천장: +z(가까운 쪽)가 화면 아래 = 먼 쪽이 화면 위, 오른쪽은 그대로 오른쪽.
+  // (2026-12-11 고침: 처음에 -z로 줘서 천장 뷰가 180° 돌아가 좌우·앞뒤가 뒤집혀 보였다)
+  float a = b * HALF_PI;
   camera(cx * s, lerp(fEyeY, tEyeY, b) * s, lerp(fEyeZ, tEyeZ, b) * s,
          cx * s, lerp(fLookY, tLookY, b) * s, lerp(fLookZ, tLookZ, b) * s,
-         0, cos(a), -sin(a));
+         0, cos(a), sin(a));
   scale(s);
 }
 
