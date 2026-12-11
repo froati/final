@@ -54,15 +54,31 @@ PImage small;                  // 얼굴 찾기용 작은 화면 (320×240 — �
 float faceX = 320, faceY = 200, faceW = 100;   // 얼굴 가운데·폭 (웹캠 좌표, 부드럽게 따라간다)
 int faceSeenMs = -100000;      // 마지막으로 얼굴을 본 시각
 boolean faceNow = false;       // 이번 검사에서 얼굴을 찾았는가
-final int FACE_GRACE_MS = 2500;   // 얼굴이 잠깐 안 보여도(고개 숙임·돌림) 이 시간 동안은 "사람 있음"
+final int FACE_GRACE_MS = 4000;   // 얼굴이 잠깐 안 보여도(고개 숙임·돌림) 이 시간 동안은 "사람 있음" (2026-12-11 둔감하게: 2500 → 4000)
 
 // 얼굴 유지 (2026-12-11 추가): 몸이 멈춰 있는데 검출기만 얼굴을 놓친 경우.
 // 시험 기록(53초)에서 정지 비율 99% 이상으로 가만히 있는데도 27%의 시간 동안 얼굴을 놓쳤다 (한 번에 최대 1.6초).
 // 마지막으로 얼굴을 찾은 뒤 몸이 계속 멈춰 있으면 얼굴도 그 자리에 있다고 보고 FACE_HOLD_MS까지 이어 준다.
-// 움직이면(정지 비율이 FACE_HOLD_STILL 아래) 바로 끊기므로, 사람이 떠난 것을 붙잡아 두지는 않는다.
-final int FACE_HOLD_MS = 3000;       // 실제로 찾은 뒤 이 시간까지만 이어 준다
-final float FACE_HOLD_STILL = 0.97;  // 정지 비율이 이 이상일 때만 이어 준다
+// 화면이 크게 흔들리면(정지 비율이 FACE_HOLD_STILL 아래) 끊기므로, 사람이 떠난 것을 오래 붙잡아 두지는 않는다.
+// 2026-12-11 둔감하게: 손을 들거나 폭풍으로 화면이 어두워질 때 얼굴이 바로 끊겨 기준이 풀렸다(실제 검출 7%).
+//   손을 드는 동안 정지 비율은 0.6~0.95였다 → 기준 0.97 → 0.6, 이어 주는 시간 3초 → 8초.
+final int FACE_HOLD_MS = 8000;       // 실제로 찾은 뒤 이 시간까지만 이어 준다
+final float FACE_HOLD_STILL = 0.6;   // 정지 비율이 이 이상일 때만 이어 준다
+// 검출기 설정: 기본(이웃 3)보다 너그럽게 이웃 2로 찾고, 너무 작은 것(30px 미만, 작은 화면 기준)은 잡음으로 버린다.
+// 후보가 여럿이면 직전 얼굴과 가까운 것을 고른다 → 너그러워진 만큼 늘어나는 엉뚱한 후보로 튀지 않게.
+final double FACE_SCALE = 1.08;
+final int FACE_NEIGHBORS = 2, FACE_MIN_PX = 30, FACE_MAX_PX = 220;
 int faceDetectedMs = -100000;        // 검출기가 실제로 얼굴을 찾은 마지막 시각
+
+// 얼굴 자리 고정 (2026-12-11): 처음 얼굴을 찾아 기준을 저장하면 그 자리를 "사람 자리"로 고정한다.
+// 그 뒤로는 검출기가 얼굴을 못 찾아도(어두움 · 고개 돌림 · 손에 가림) 사람이 그 자리에 앉아 있는 동안 모든 기능이 그대로 돈다.
+// 자리를 떠났는지는 기준 사진과 얼굴 자리를 비교해 본다: 얼굴 자리가 SEAT_EMPTY_CHANGE 넘게 바뀐 채 SEAT_EMPTY_MS 지나면 떠난 것.
+// (손을 얼굴 앞에 잠깐 가리거나 폭풍으로 잠깐 어두워지는 것은 몇 초 안에 돌아오므로 떠난 것으로 보지 않는다)
+final float SEAT_EMPTY_CHANGE = 0.75;
+final int SEAT_EMPTY_MS = 6000;
+int seatEmptySinceMs = -1;
+float seatChange = 0;                // 얼굴 자리가 기준 사진과 다른 정도 0~1 (점검용)
+boolean faceLocked() { return hasBase && refPixels != null && !(seatEmptySinceMs >= 0 && millis() - seatEmptySinceMs > SEAT_EMPTY_MS); }
 boolean faceHeld = false;            // 지금 "찾지는 못했지만 멈춰 있어서 이어 주는 중"인가
 
 void initInput() {
@@ -204,10 +220,21 @@ void findFace() {
     small.copy(frame, 0, 0, 640, 480, 0, 0, 320, 240);
     opencv.loadImage(small);
     opencv.equalizeHistogram();   // 명암 고르기 (2026-12-11): 어둡거나 역광일 때도 얼굴 윤곽이 드러나게
-    Rectangle[] faces = opencv.detect();
+    Rectangle[] faces = opencv.detect(FACE_SCALE, FACE_NEIGHBORS, 0, FACE_MIN_PX, FACE_MAX_PX);
     Rectangle best = null;
+    boolean recent = millis() - faceSeenMs < FACE_GRACE_MS;
+    float bestScore = Float.MAX_VALUE;
     for (Rectangle r : faces) {
-      if (best == null || r.width > best.width) best = r;
+      float cx = (r.x + r.width / 2.0) * 2, cy = (r.y + r.height / 2.0) * 2, w = r.width * 2;
+      if (faceLocked() && dist(cx, cy, baseFX, baseFY) > baseFW * 1.2) continue;   // 고정된 자리에서 먼 후보는 다른 사람·물체
+      float score;
+      if (recent) {
+        if (w < faceW * 0.5 || w > faceW * 2) continue;          // 크기가 확 바뀐 후보는 다른 물체로 본다
+        score = dist(cx, cy, faceX, faceY);                      // 직전 얼굴과 가까울수록
+      } else {
+        score = -w;                                              // 처음 찾을 때는 가장 큰 얼굴
+      }
+      if (score < bestScore) { bestScore = score; best = r; }
     }
     faceNow = best != null;
     if (faceNow) {
@@ -222,6 +249,13 @@ void findFace() {
       faceSeenMs = millis();
       faceDetectedMs = millis();
       faceHeld = false;
+    } else if (faceLocked()) {
+      // 기준을 저장한 뒤: 못 찾아도 고정된 자리에 있다고 본다 (얼굴 위치는 기준 자리로 천천히 돌아간다)
+      faceX += (baseFX - faceX) * 0.2;
+      faceY += (baseFY - faceY) * 0.2;
+      faceW += (baseFW - faceW) * 0.2;
+      faceSeenMs = millis();
+      faceHeld = true;
     } else if (motionPrimed && stillRatio >= FACE_HOLD_STILL
                && millis() - faceDetectedMs < FACE_HOLD_MS
                && millis() - faceSeenMs < 450) {
@@ -231,6 +265,15 @@ void findFace() {
     } else {
       faceHeld = false;
     }
+  }
+
+  // 자리를 떠났는가: 기준 사진과 얼굴 자리 비교 (카메라 프레임마다)
+  if (hasBase && refPixels != null) {
+    seatChange = zoneChange(baseFX - 0.5 * baseFW, baseFY - 0.6 * baseFW, baseFX + 0.5 * baseFW, baseFY + 0.6 * baseFW);
+    if (seatChange > SEAT_EMPTY_CHANGE) { if (seatEmptySinceMs < 0) seatEmptySinceMs = millis(); }
+    else seatEmptySinceMs = -1;
+  } else {
+    seatEmptySinceMs = -1; seatChange = 0;
   }
 
   // 사람이 있는가: 얼굴을 최근 FACE_GRACE_MS 안에 봤으면 있음

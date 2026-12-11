@@ -1,9 +1,14 @@
 // 앉은 상반신 입력: 자세, 작은 손목 왕복, 큰 아래쪽 쓸기 동작을 분리한다.
 // 관절 추적이 아니라 영상 차이 기반이므로 실제 시연 자리에서 보정이 필요하다.
 final float POSE_UP = 0.18, POSE_SIDE = 0.18;
+// 오른손을 머리 위가 아니라 어깨·얼굴 옆 높이로 드는 사람: 손이 옆 칸(sideR)에 크게 걸리고 위 칸(upR)은 조금만 걸린다.
+// 실제 시연 기록(2026-12-11): 손을 든 동안 sideR 0.9~1.0 · upR 0.10~0.17 → upR만으로는 기준 0.18에 못 미쳐 놓쳤다.
+// 손을 내리고 쉬는 자세는 sideR 0.57~0.79였으므로 0.85를 넘을 때만 들기로 본다 (해제 기준을 낮추지 않는다).
+final float POSE_SIDE_RAISE = 0.85, POSE_SIDE_RAISE_UP = 0.08;
 final float POSE_DROP = 0.35;  // 고개를 숙이기보다 정면을 보면서 상체를 조금 낮추기
 final float LEAN_RANGE = 0.8, LEAN_DEAD = 0.15;
 boolean hasBase = false;
+final int BASE_KEEP_MS = 8000;   // 사람이 안 보여도 기준을 이만큼 지킨다 (2026-12-11 둔감하게: 3초 → 8초 — 잠깐 놓쳤다 돌아오면 그대로 이어서)
 int[] refPixels;
 float baseFX, baseFY, baseFW, referenceMean;
 int stillSinceMs = -1, goneSinceMs = -1, baseSavedMs = -100000;
@@ -29,6 +34,11 @@ ScatterGate scatterGate = new ScatterGate();
 final int CALIBRATE_MS = 1000;   // 이만큼 멈춰 있으면 기준 저장
 final int STILL_GRACE_MS = 400;  // 이보다 짧은 흔들림·얼굴 검출 끊김은 멈춤이 끊긴 것으로 보지 않는다
 int lastStillOkMs = -100000;
+
+// 오른손을 옆으로(어깨 높이) 든 경우: 오른쪽 옆 칸이 크게 바뀌고, 위 칸도 조금 바뀌고, 왼쪽 옆 칸은 그대로
+boolean rightSideRaise() {
+  return sideR > POSE_SIDE_RAISE && upR > POSE_SIDE_RAISE_UP && sideL < POSE_SIDE * 0.5;
+}
 
 boolean inputReady() { return hasBase && personCount >= 500 && faceReliable(); }
 boolean bodyStill() { return stillRatio >= stillRatioMin; }
@@ -73,7 +83,7 @@ void updatePose() {
     stillSinceMs = -1;
     calibrationMotionSum = 0; calibrationSamples = 0;
     if (goneSinceMs < 0) goneSinceMs = millis();
-    if (hasBase && millis() - goneSinceMs > 3000) clearBase();
+    if (hasBase && millis() - goneSinceMs > BASE_KEEP_MS) clearBase();
     return;
   }
   goneSinceMs = -1;
@@ -122,7 +132,7 @@ void updatePose() {
   // 앉은 시연에서는 상체를 낮춰도 웅크리기로 분류하지 않는다.
   if (min(upL, upR) > upLimit) rawPose = "두손들기";
   else if (upL > leftLimit) rawPose = "왼손들기";
-  else if (upR > rightLimit) rawPose = "오른손들기";   // 2026-12-11: 비 (Rain.pde)
+  else if (upR > rightLimit || rightSideRaise()) rawPose = "오른손들기";   // 2026-12-11: 비 (Rain.pde)
   else if (min(sideL, sideR) > sideLimit) rawPose = "팔벌리기";
   else rawPose = "차렷";
   pose = poseLatch.update(millis(), rawPose);

@@ -49,7 +49,7 @@ void setup() {
   initScene();   // B: 환경 값 · 정원 (평원에 땅속 씨앗 뿌리기)
   initSound();   // B: 소리 (Minim)
   initRain();    // 오른손 들기 → 폭풍 (Rain.pde) — 빗소리는 initSound 뒤에
-  initSnow();    // 오른손 든 채 손목 꺾기 → 눈 (Snow.pde)
+  initSnow();    // 오른손 든 채 팔 위로 뻗기 → 눈 (Snow.pde)
   initGui();     // B: 조절판 (ControlP5)
   initJoystick(); // 조이스틱(아두이노) — 없으면 키보드 WASD
 }
@@ -61,7 +61,7 @@ void draw() {
   // ① 입력 (A) — 관객이 어디에, 얼마나 움직였고, 어떤 자세인가
   updateInput();
   updatePose();
-  updateFlick();        // 오른손 든 채 손목 꺾기 감지 (Snow.pde)
+  updateReach();        // 오른손 든 채 팔을 위로 쭉 뻗기 감지 (Snow.pde)
   updateCharacter();    // 덩굴의 목표점(보이지 않는 양손) 옮기기
   updatePlayer();       // 조이스틱(없으면 WASD)으로 1인칭 시점 걷기 (Joystick.pde)
 

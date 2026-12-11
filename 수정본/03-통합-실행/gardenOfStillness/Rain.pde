@@ -65,7 +65,7 @@ void resetDrop(int i, boolean anywhere) {
 
 // 환경 값 갱신 (Scene.updateEnvironment 끝에서 부른다)
 void updateRain() {
-  boolean on = appliedPose.equals("오른손들기") && !snowMode;   // 손목을 꺾어 눈으로 바뀌면 비바람은 그친다 (Snow.pde)
+  boolean on = appliedPose.equals("오른손들기") && !snowMode;   // 팔을 위로 뻗어 눈으로 바뀌면 비바람은 그친다 (Snow.pde)
   if (on && !rainWasOn) {
     strikeLightning();                      // 비가 시작되는 순간
     nextStrikeMs = millis() + int(random(STRIKE_MIN_MS, STRIKE_MAX_MS));
