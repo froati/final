@@ -50,6 +50,7 @@ void setup() {
   initSound();   // B: 소리 (Minim)
   initGui();     // B: 조절판 (ControlP5)
   initJoystick(); // 조이스틱(아두이노) — 없으면 키보드 WASD
+  initTitle();    // 제목 글자 — 멈추면 모인다 (Title.pde)
 }
 
 void draw() {
@@ -66,6 +67,7 @@ void draw() {
   updateEnvironment();
   updateGarden();
   updateSound();
+  updateTitle();        // 제목 글자: 기준 저장 진행도만큼 모인다
 
   // ③ 그리기
   //   screenCamera()      = 기본 카메라 → 화면에 붙는 2D (하늘 · 어둠 막 · 글자)
@@ -85,7 +87,8 @@ void draw() {
   // ④ 화면에 붙는 2D 표시 — 깊이 검사를 꺼서 3D 물체에 가려지지 않게
   screenCamera();
   hint(DISABLE_DEPTH_TEST);
-  drawCameraHint();   // 얼굴이 안 보일 때 · 기준 잡는 중 안내
+  drawTitle();        // "멈춤의 정원" 제목 글자 (흩어짐 → 모임)
+  drawCameraHint();  // 얼굴이 안 보일 때 · 기준 잡는 중 안내
   drawPoseNotice();   // "기준 자세 저장" 알림
   drawCalmGauge();    // 고요함 게이지
   drawGrowthStatus(); // 성장 속도 ×N 과 그 이유

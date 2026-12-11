@@ -56,6 +56,15 @@ int faceSeenMs = -100000;      // 마지막으로 얼굴을 본 시각
 boolean faceNow = false;       // 이번 검사에서 얼굴을 찾았는가
 final int FACE_GRACE_MS = 2500;   // 얼굴이 잠깐 안 보여도(고개 숙임·돌림) 이 시간 동안은 "사람 있음"
 
+// 얼굴 유지 (2026-12-11 추가): 몸이 멈춰 있는데 검출기만 얼굴을 놓친 경우.
+// 시험 기록(53초)에서 정지 비율 99% 이상으로 가만히 있는데도 27%의 시간 동안 얼굴을 놓쳤다 (한 번에 최대 1.6초).
+// 마지막으로 얼굴을 찾은 뒤 몸이 계속 멈춰 있으면 얼굴도 그 자리에 있다고 보고 FACE_HOLD_MS까지 이어 준다.
+// 움직이면(정지 비율이 FACE_HOLD_STILL 아래) 바로 끊기므로, 사람이 떠난 것을 붙잡아 두지는 않는다.
+final int FACE_HOLD_MS = 3000;       // 실제로 찾은 뒤 이 시간까지만 이어 준다
+final float FACE_HOLD_STILL = 0.97;  // 정지 비율이 이 이상일 때만 이어 준다
+int faceDetectedMs = -100000;        // 검출기가 실제로 얼굴을 찾은 마지막 시각
+boolean faceHeld = false;            // 지금 "찾지는 못했지만 멈춰 있어서 이어 주는 중"인가
+
 void initInput() {
   frame = createImage(640, 480, RGB);
   small = createImage(320, 240, RGB);
@@ -194,6 +203,7 @@ void findFace() {
   if (cameraFrameCount % 2 == 1) {
     small.copy(frame, 0, 0, 640, 480, 0, 0, 320, 240);
     opencv.loadImage(small);
+    opencv.equalizeHistogram();   // 명암 고르기 (2026-12-11): 어둡거나 역광일 때도 얼굴 윤곽이 드러나게
     Rectangle[] faces = opencv.detect();
     Rectangle best = null;
     for (Rectangle r : faces) {
@@ -210,6 +220,16 @@ void findFace() {
       faceY += (ny - faceY) * k;
       faceW += (nw - faceW) * k;
       faceSeenMs = millis();
+      faceDetectedMs = millis();
+      faceHeld = false;
+    } else if (motionPrimed && stillRatio >= FACE_HOLD_STILL
+               && millis() - faceDetectedMs < FACE_HOLD_MS
+               && millis() - faceSeenMs < 450) {
+      // 못 찾았지만 몸이 멈춰 있다 → 검출 실패로 보고 얼굴을 그 자리에 둔다 (끊기기 전에만 이어 준다)
+      faceSeenMs = millis();
+      faceHeld = true;
+    } else {
+      faceHeld = false;
     }
   }
 

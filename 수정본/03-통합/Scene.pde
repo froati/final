@@ -470,7 +470,7 @@ void drawDebug() {
       + "  나비 " + butterflies.size() + "  덩굴 " + vines.size(),
     "lean " + nf(lean, 1, 2) + "   산들바람 " + nf(breeze, 1, 2) + "   거름 합 " + nf(totalSoil(), 1, 1)
       + (waving ? "   손 흔드는 중" : ""),
-    (useCamera ? "웹캠 (얼굴 " + (faceNow ? "보임" : "안 보임") + ", 폭 " + nf(faceW, 1, 0) + ")" : "웹캠 없음")
+    (useCamera ? "웹캠 (얼굴 " + (faceNow ? "보임" : faceHeld ? "유지 — 멈춰 있음" : "안 보임") + ", 폭 " + nf(faceW, 1, 0) + ")" : "웹캠 없음")
       + "   threshold " + nf(threshold, 1, 0) + "   고요함 기준 " + nf(calmSensitivity, 1, 0),
     useCamera
       ? (hasBase

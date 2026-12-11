@@ -50,12 +50,12 @@ void updateDiagnosticLog() {
       logFileName = "test-logs/" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS").format(new java.util.Date()) + ".csv";
       diagnosticLog = createWriter(sketchPath(logFileName));
       diagnosticLog.print("\uFEFF");
-      diagnosticLog.println("ms,cameraFrame,face,base,rawPose,pose,appliedPose,motion,calm,light,growth,upL,upR,sideL,sideR,drop,lean,handCells,bodyMotion,waveTurns,waving,lowerStrong,scatter,flowers,seeds,reason,handL,handR,upperMotion,lowerMotion,waveX,waveY,sweepX,sweepY,sweepTravel,scatteredFlowers,stillRatio,handZoneMoving");
+      diagnosticLog.println("ms,cameraFrame,face,base,rawPose,pose,appliedPose,motion,calm,light,growth,upL,upR,sideL,sideR,drop,lean,handCells,bodyMotion,waveTurns,waving,lowerStrong,scatter,flowers,seeds,reason,handL,handR,upperMotion,lowerMotion,waveX,waveY,sweepX,sweepY,sweepTravel,scatteredFlowers,stillRatio,handZoneMoving,faceDetected,faceHeld");
     } catch (Exception e) { println("기록 시작 실패: " + e); testLogging = false; return; }
   }
   if (millis()-logSinceMs < 200) return;
   logSinceMs = millis();
-  diagnosticLog.println(millis()+","+cameraFrameCount+","+faceReliable()+","+hasBase+","+rawPose+","+pose+","+appliedPose+","+totalMotion+","+calm+","+light+","+growthRelative()+","+upL+","+upR+","+sideL+","+sideR+","+dropRatio+","+lean+","+movingCells+","+bodyMotion+","+waveTracker.reversals+","+waving+","+lowerStrongCells+","+scatterActive+","+flowers.size()+","+seeds.size()+","+interactionStatus()+","+handCellsL+","+handCellsR+","+upperHandMotion+","+lowerMotion+","+waveX+","+waveY+","+scatterX+","+scatterY+","+scatterGate.horizontalTravel()+","+scatteredFlowers+","+stillRatio+","+handZoneMovingCells());
+  diagnosticLog.println(millis()+","+cameraFrameCount+","+faceReliable()+","+hasBase+","+rawPose+","+pose+","+appliedPose+","+totalMotion+","+calm+","+light+","+growthRelative()+","+upL+","+upR+","+sideL+","+sideR+","+dropRatio+","+lean+","+movingCells+","+bodyMotion+","+waveTracker.reversals+","+waving+","+lowerStrongCells+","+scatterActive+","+flowers.size()+","+seeds.size()+","+interactionStatus()+","+handCellsL+","+handCellsR+","+upperHandMotion+","+lowerMotion+","+waveX+","+waveY+","+scatterX+","+scatterY+","+scatterGate.horizontalTravel()+","+scatteredFlowers+","+stillRatio+","+handZoneMovingCells()+","+faceNow+","+faceHeld);
   diagnosticLog.flush();
 }
 
