@@ -48,6 +48,7 @@ void setup() {
   initMeadow();  // B: 3D 잔디 평원
   initScene();   // B: 환경 값 · 정원 (평원에 땅속 씨앗 뿌리기)
   initSound();   // B: 소리 (Minim)
+  initRain();    // 오른손 들기 → 비 (Rain.pde) — 빗소리는 initSound 뒤에
   initGui();     // B: 조절판 (ControlP5)
   initJoystick(); // 조이스틱(아두이노) — 없으면 키보드 WASD
   initTitle();    // 제목 글자 — 멈추면 모인다 (Title.pde)
@@ -67,6 +68,7 @@ void draw() {
   updateEnvironment();
   updateGarden();
   updateSound();
+  updateRainSound();    // 빗소리 · 비 오면 새소리 줄이기 (Rain.pde)
   updateTitle();        // 제목 글자: 기준 저장 진행도만큼 모인다
 
   // ③ 그리기
@@ -78,8 +80,10 @@ void draw() {
   setWorldCamera();
   drawMeadow();         // 3D: 땅 · 잔디 (바람에 눕는다)
   drawGarden();         // 3D: 씨앗 · 꽃 · 꽃잎
+  drawSpot();           // 3D: 걷다가 멈춘 자리의 빛 고리 (Spot.pde)
   screenCamera();
   drawNightShade();     // 2D: 어두워지면 전체를 덮는 막
+  drawRain();           // 2D: 비 — 먹구름 막 · 빗줄기 · 물방울 (Rain.pde)
   setWorldCamera();
   drawSparkles();       // 3D: 자라는 꽃의 반짝이
   drawFireflies();      // 3D: 반딧불이 (어두울수록 많다)
@@ -124,6 +128,7 @@ void exit() {
   closeDiagnosticLog();
   closeJoystick();
   closeCameraPreview();
+  closeRain();
   if (cam != null) { try { cam.stop(); } catch (Exception ignored) {} }
   stopSound();
   super.exit();

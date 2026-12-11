@@ -51,7 +51,7 @@ int handZoneMovingCells() {
 final int HAND_ZONE_ALLOWANCE = 3;  // 손 자리에서 이 칸 수까지는 잡음으로 보고 허용
 float quietMotionLimit() { return max(poseNoiseFloor, calmSensitivity * 0.25); }
 float scatterThreshold() { return max(12, sensitivity * 0.85); }
-boolean raisedPose(String p) { return p.equals("두손들기") || p.equals("왼손들기") || p.equals("팔벌리기"); }
+boolean raisedPose(String p) { return p.equals("두손들기") || p.equals("왼손들기") || p.equals("오른손들기") || p.equals("팔벌리기"); }
 
 void resetGestures() {
   waving = waveCandidate = scatterActive = scatterPulse = false;
@@ -117,10 +117,12 @@ void updatePose() {
   // 진입/해제 기준을 다르게 하고 짧은 오판은 시간으로 걸러낸다.
   float upLimit = pose.equals("두손들기") ? 0.12 : POSE_UP;
   float leftLimit = pose.equals("왼손들기") ? 0.12 : POSE_UP;
+  float rightLimit = pose.equals("오른손들기") ? 0.12 : POSE_UP;
   float sideLimit = pose.equals("팔벌리기") ? 0.12 : POSE_SIDE;
   // 앉은 시연에서는 상체를 낮춰도 웅크리기로 분류하지 않는다.
   if (min(upL, upR) > upLimit) rawPose = "두손들기";
   else if (upL > leftLimit) rawPose = "왼손들기";
+  else if (upR > rightLimit) rawPose = "오른손들기";   // 2026-12-11: 비 (Rain.pde)
   else if (min(sideL, sideR) > sideLimit) rawPose = "팔벌리기";
   else rawPose = "차렷";
   pose = poseLatch.update(millis(), rawPose);

@@ -32,8 +32,11 @@ class Seed {
         y = GROUND_Y;
         landed = true;
       }
-    } else if (abs(windX()) > 0.3) {
-      x += windX() * random(0.5, 2);   // 땅 위 씨앗도 센 바람에 굴러간다
+    } else {
+      // 땅 위 씨앗도 센 바람에 굴러간다. 단 오른손 폭풍(storm)으로는 굴리지 않는다 (2026-12-11):
+      // 폭풍은 몇 초씩 계속 불어서 씨앗이 모두 화면 밖으로 사라지면 폭풍 뒤에 다시 필 수 없다.
+      float roll = windX() - storm;
+      if (abs(roll) > 0.3) x += roll * random(0.5, 2);
     }
   }
 

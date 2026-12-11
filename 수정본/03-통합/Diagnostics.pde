@@ -28,6 +28,7 @@ String interactionStatus() {
   if (remaining > 0) return pose + " 확인 · " + nf(remaining,1,1) + "초 더 유지";
   if (appliedPose.equals("두손들기")) return "두 손 적용 — 햇빛 강화 · 성장 가속";
   if (appliedPose.equals("왼손들기")) return "왼손 적용 — 보통 햇빛 · 성장 3배 목표";
+  if (appliedPose.equals("오른손들기")) return pose.equals("오른손들기") ? "오른손 적용 — 폭풍 · 계속 들고 있으면 천둥" : "폭풍이 지나가는 중 — 손을 내리고 가만히 있으면 갠다";
   if (appliedPose.equals("웅크리기")) return "상체 낮추기 적용 — 밤으로 전환";
   if (appliedPose.equals("팔벌리기")) return "팔 벌리기 적용 — 양쪽 덩굴 성장";
   if (abs(lean) > 0.2) return lean < 0 ? "정면 유지 · 왼쪽으로 산들바람" : "정면 유지 · 오른쪽으로 산들바람";
